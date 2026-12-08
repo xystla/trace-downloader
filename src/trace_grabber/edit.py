@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import scorebug
+from . import scenes, scorebug
 
 FOLDER = "Edit"
 FILE = "edit.json"
@@ -82,6 +82,7 @@ def clean(project) -> dict:
             "bug": scorebug.style(project.get("bug")), "grade": _grade(project.get("grade")),
             "crests": {which: (project.get("crests") or {}).get(which) is True if isinstance(project.get("crests"), dict) else False
                        for which in CRESTS},
+            "thumbnail": scenes.clean_thumbnail(project.get("thumbnail")),
             "marks": sorted(marks, key=lambda m: m["t"])}
 
 

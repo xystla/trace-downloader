@@ -183,3 +183,11 @@ def test_an_edit_is_kept_in_the_games_folder(tmp_path):
     assert sorted(p.name for p in (tmp_path / "Edit").iterdir()) == ["edit.json"]
     (tmp_path / "Edit" / "edit.json").write_text("{not json")
     assert edit.load(tmp_path) is None
+
+
+def test_an_edit_keeps_its_thumbnail_through_a_save_and_a_load(tmp_path):
+    saved = edit.save(tmp_path, {"home": {"name": "T"}, "marks": GAME,
+                                 "thumbnail": {"design": "colours", "match": {"title": "Cup final"}}})
+    assert saved["thumbnail"]["design"] == "colours"
+    assert edit.load(tmp_path)["thumbnail"] == saved["thumbnail"]
+    assert edit.load(tmp_path)["thumbnail"]["match"]["title"] == "Cup final"
