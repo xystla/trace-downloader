@@ -76,3 +76,20 @@ def test_an_edit_keeps_its_thumbnail_and_drops_unknown_keys():
 def test_the_floodlights_background_is_a_picture_or_the_drawn_glow():
     assert scenes.clean_thumbnail({"floodlights": {"background": "drawn"}})["floodlights"]["background"] == "drawn"
     assert scenes.clean_thumbnail({"floodlights": {"background": "video"}})["floodlights"]["background"] == "picture"
+
+
+def test_the_look_carries_over_but_this_matchs_details_do_not():
+    p = edit.clean({"thumbnail": {"design": "panel", "match": {"title": "WEEK 9", "ground": "Aliso Park"},
+                    "teams": {"home": {"color": "#000001"}, "away": {"color": "#000002"}},
+                    "crests": {"home": True, "away": True}, "panel": {"right": "frame", "frame_t": 812.0}}})
+    kept = scenes.carry_over(p)["thumbnail"]
+    assert kept["design"] == "panel" and kept["teams"]["home"]["color"] == "#000001"
+    assert kept["match"] == scenes.THUMBNAIL["match"] and kept["teams"]["away"]["color"] is None
+    assert kept["crests"] == {"home": True, "away": False}
+    assert kept["panel"]["right"] == "picture" and kept["panel"]["frame_t"] is None
+
+
+def test_a_new_edit_starts_from_what_was_carried_over_with_this_games_date():
+    start = scenes.starting({"thumbnail": {"design": "colours"}}, "2026-12-06")
+    assert start["thumbnail"]["design"] == "colours" and start["thumbnail"]["match"]["date"] == "Sun 6 Dec"
+    assert scenes.starting(None, "")["thumbnail"] == scenes.THUMBNAIL

@@ -151,3 +151,23 @@ def facts(project: dict, segments) -> dict:
     """What the templates show that comes from the game: the teams and the match."""
     return {side: {key: project[side][key] for key in ("name", "code", "color")} for side in ("home", "away")} | {
         "match": dict(project["thumbnail"]["match"])}
+
+
+def carry_over(project: dict) -> dict:
+    """What a new edit keeps from this one: the thumbnail's look. This match's
+    details, the away team's colours and crest, and a chosen frame stay behind."""
+    kept = copy.deepcopy(project["thumbnail"])
+    kept["match"] = copy.deepcopy(THUMBNAIL["match"])
+    kept["teams"]["away"] = copy.deepcopy(THUMBNAIL["teams"]["away"])
+    kept["crests"]["away"] = THUMBNAIL["crests"]["away"]
+    kept["panel"]["right"] = THUMBNAIL["panel"]["right"]
+    kept["panel"]["frame_t"] = THUMBNAIL["panel"]["frame_t"]
+    return {"thumbnail": clean_thumbnail(kept)}
+
+
+def starting(remembered: dict | None, game_date: str) -> dict:
+    """The scene settings for a new edit: what was carried over (cleaned), with this game's date."""
+    remembered = remembered if isinstance(remembered, dict) else {}
+    start = {"thumbnail": clean_thumbnail(remembered.get("thumbnail"))}
+    start["thumbnail"]["match"]["date"] = match_date(game_date)
+    return start

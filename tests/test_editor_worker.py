@@ -269,3 +269,23 @@ def test_no_marks_are_suggested_without_tracking_or_without_the_video(ed):
         ed._edit_suggest(*ed.args)
     _video(ed, "2026-09-22_vs-rivals.mp4")
     assert ed._edit_suggest(*ed.args) == []
+
+
+def test_saving_an_edit_remembers_its_thumbnail_look_for_the_next_game(ed):
+    _video(ed, "2026-09-22_vs-rivals.mp4")
+    project = ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]
+    project["thumbnail"]["design"] = "panel"
+    project["thumbnail"]["match"]["title"] = "WEEK 9"
+    ed.edit_save(*ed.args, project)
+    (ed.game_root / "Edit" / "edit.json").unlink()
+    thumbnail = ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]["thumbnail"]
+    assert thumbnail["design"] == "panel"
+    assert thumbnail["match"]["title"] == "" and thumbnail["match"]["date"] == "Tue 22 Sep"
+
+
+def test_an_edit_saved_before_this_change_opens_with_the_default_thumbnail(ed):
+    from trace_grabber import scenes
+    _video(ed, "2026-09-22_vs-rivals.mp4")
+    (ed.game_root / "Edit").mkdir(parents=True)
+    (ed.game_root / "Edit" / "edit.json").write_text(json.dumps({"home": {"name": "Tiger Sharks"}}), encoding="utf-8")
+    assert ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]["thumbnail"] == scenes.THUMBNAIL

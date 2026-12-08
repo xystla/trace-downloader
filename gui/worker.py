@@ -13,7 +13,7 @@ from trace_grabber.config import load_config
 from trace_grabber import accounts as accts_mod
 from trace_grabber import analytics_sync
 from trace_grabber import bookmarks as bookmark_store
-from trace_grabber import analytics, edit, export, found, highlights, library, pieces, radar, recaps, segments, space, suggest, whistle
+from trace_grabber import analytics, edit, export, found, highlights, library, pieces, radar, recaps, scenes, segments, space, suggest, whistle
 from trace_grabber.analytics_sync import AnalyticsResult
 from trace_grabber import paths, platform_tasks
 from trace_grabber.platform_tasks import keep_awake
@@ -311,7 +311,7 @@ class Worker:
         except (OSError, ValueError, AttributeError):
             return None
 
-    def _remember_team(self, team, bug=None):
+    def _remember_team(self, team, bug=None, scenes=None):
         try:
             known = json.loads(self._edit_teams_path().read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -321,6 +321,8 @@ class Worker:
         known[self._active().id] = team
         if bug is not None:
             known[self._active().id + ".bug"] = bug
+        if scenes is not None:
+            known[self._active().id + ".scenes"] = scenes
         self._write(self._edit_teams_path(), json.dumps(known, indent=1).encode("utf-8"))
 
     def edit_looks(self):
@@ -368,6 +370,8 @@ class Worker:
         project = edit.load(root)
         if project is None:
             project = edit.default_project(home_name, away_name, self._remembered_team(), self._remembered_team(".bug"))
+            # ...and the thumbnail's look from the last game, with this game's date.
+            project.update(scenes.starting(self._remembered_team(".scenes"), date))
             # A new edit starts with the crests kept from the last game: yours and the league's.
             for which in ("home", "league"):
                 if self._kept_crest(which).is_file():
@@ -418,7 +422,7 @@ class Worker:
 
     def edit_save(self, game_id, date, opponent, project):
         kept = edit.save(self._folders(game_id, date, opponent).root, project)
-        self._remember_team(kept["home"], kept["bug"])
+        self._remember_team(kept["home"], kept["bug"], scenes.carry_over(kept))
         return kept
 
     def export_edit(self, game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True):
