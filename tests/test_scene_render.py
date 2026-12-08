@@ -124,33 +124,6 @@ def _clip_settings(scene, which, length=6, **background):
     return scenes.look(p, scene), scenes.facts(p, [(0.0, 6000.0)])
 
 
-def _shipped_ffmpeg():
-    """The ffmpeg the app ships (bin/ffmpeg, fetched by packaging/fetch_ffmpeg.py), here or in
-    the main checkout, or where TRACEDOWN_SHIPPED_FFMPEG says; None when it isn't here."""
-    if os.environ.get("TRACEDOWN_SHIPPED_FFMPEG"):
-        return Path(os.environ["TRACEDOWN_SHIPPED_FFMPEG"])
-    name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
-    root = Path(__file__).resolve().parent.parent
-    bases = [root]
-    common = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                            capture_output=True, text=True)
-    if common.returncode == 0 and common.stdout.strip():
-        bases.append(Path(common.stdout.strip()).parent)
-    return next((base / "bin" / name for base in bases if (base / "bin" / name).is_file()), None)
-
-
-@pytest.fixture(params=["default", "shipped"])
-def ffmpeg(request, monkeypatch):
-    """Clips are made with the ffmpeg found as usual, and again with the one the app ships."""
-    if request.param == "shipped":
-        shipped = _shipped_ffmpeg()
-        if shipped is None:
-            pytest.skip("the ffmpeg the app ships (bin/ffmpeg) isn't here")
-        monkeypatch.setattr(tools, "ffmpeg_path", lambda: str(shipped))
-        monkeypatch.setattr(export, "ffmpeg_path", lambda: str(shipped))
-    return request.param
-
-
 def _render(kind, look, facts, dest, size=(320, 180), fps=10.0, length=2.0, background=None, assets=None, **kw):
     assets = assets or {"crests": {"home": None, "away": None}, "background": None}
     try:
@@ -190,7 +163,7 @@ def _differ(a, b) -> float:
     return sum(abs(x - y) for p, q in pairs for x, y in zip(p, q)) / (a.width * a.height * 3)
 
 
-@pytest.mark.usefixtures("ffmpeg")
+@pytest.mark.usefixtures("real_ffmpeg")
 def test_a_clip_has_exactly_the_frames_its_length_asks_for(tmp_path):
     look, facts = _clip_settings("outro", "classic")
     clip = _render("outro", look, facts, tmp_path / "outro.mp4")
@@ -198,7 +171,7 @@ def test_a_clip_has_exactly_the_frames_its_length_asks_for(tmp_path):
     assert _frames_in(clip) == 20
 
 
-@pytest.mark.usefixtures("ffmpeg")
+@pytest.mark.usefixtures("real_ffmpeg")
 def test_a_clip_at_2997_frames_a_second_is_made_at_that_rate(tmp_path):
     look, facts = _clip_settings("intro", "teams")
     clip = _render("intro", look, facts, tmp_path / "intro.mp4", fps=29.97, length=1.0)
@@ -207,7 +180,7 @@ def test_a_clip_at_2997_frames_a_second_is_made_at_that_rate(tmp_path):
     assert info["fps"] == 29.97 and (info["width"], info["height"]) == (320, 180)
 
 
-@pytest.mark.usefixtures("ffmpeg")
+@pytest.mark.usefixtures("real_ffmpeg")
 @pytest.mark.parametrize("darken, low, high", [(0, 215, 255), (50, 100, 150)])
 def test_a_video_background_shows_through_the_scene(tmp_path, darken, low, high):
     look, facts = _clip_settings("intro", "vs", kind="video", soft=False)
@@ -217,7 +190,7 @@ def test_a_video_background_shows_through_the_scene(tmp_path, darken, low, high)
     assert low <= corner[0] <= high and corner[1] < 40 and corner[2] < 40, corner
 
 
-@pytest.mark.usefixtures("ffmpeg")
+@pytest.mark.usefixtures("real_ffmpeg")
 def test_a_clip_always_has_a_sound_track(tmp_path):
     look, facts = _clip_settings("intro", "teams")
     assert export.video_info(_render("intro", look, facts, tmp_path / "a.mp4"))["audio"]
@@ -228,7 +201,7 @@ def test_a_clip_always_has_a_sound_track(tmp_path):
     assert export.video_info(_render("intro", look, facts, tmp_path / "c.mp4", background=loud))["audio"]
 
 
-@pytest.mark.usefixtures("ffmpeg")
+@pytest.mark.usefixtures("real_ffmpeg")
 def test_stopping_while_rendering_leaves_nothing_behind(tmp_path):
     look, facts = _clip_settings("outro", "bar")
     done = []
@@ -239,7 +212,7 @@ def test_stopping_while_rendering_leaves_nothing_behind(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-@pytest.mark.usefixtures("ffmpeg")
+@pytest.mark.usefixtures("real_ffmpeg")
 def test_progress_counts_every_frame(tmp_path):
     look, facts = _clip_settings("outro", "split")
     done = []
@@ -247,7 +220,7 @@ def test_progress_counts_every_frame(tmp_path):
     assert done == [(n, 10) for n in range(1, 11)]
 
 
-@pytest.mark.usefixtures("ffmpeg")
+@pytest.mark.usefixtures("real_ffmpeg")
 @pytest.mark.parametrize("kind, which, background", [
     ("intro", "vs", {"kind": "thumb", "soft": False}),                 # a sharp picture pushing in
     ("intro", "vs", {"kind": "photo", "soft": True, "darken": 30}),     # soft and darker
@@ -274,7 +247,7 @@ def test_a_still_background_comes_out_as_the_page_draws_it(tmp_path, kind, which
             assert _differ(frames[n], drawn) < 2.5, n
 
 
-@pytest.mark.usefixtures("ffmpeg")
+@pytest.mark.usefixtures("real_ffmpeg")
 def test_a_short_video_background_plays_again_until_the_clip_ends(tmp_path):
     look, facts = _clip_settings("outro", "classic", kind="video")
     short = scene_render.Background(_red_video(tmp_path / "red.mp4", seconds=1))       # and no sound

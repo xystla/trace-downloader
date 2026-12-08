@@ -567,34 +567,15 @@ def test_the_game_dips_under_the_music_where_they_overlap():
 
 # Real ffmpeg: a short game, intro and outro clips shaped as render_clip makes them, and a song.
 
-def _shipped_ffmpeg():
-    """The ffmpeg the app ships (bin/ffmpeg), in this checkout or the main one; None when it isn't here."""
-    import os, subprocess
-    if os.environ.get("TRACEDOWN_SHIPPED_FFMPEG"):
-        return Path(os.environ["TRACEDOWN_SHIPPED_FFMPEG"])
-    root = Path(__file__).resolve().parent.parent
-    common = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                            capture_output=True, text=True)
-    bases = [root] + ([Path(common.stdout.strip()).parent] if common.returncode == 0 and common.stdout.strip() else [])
-    name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
-    return next((base / "bin" / name for base in bases if (base / "bin" / name).is_file()), None)
-
-
-@pytest.fixture(params=["default", "shipped"])
-def real_ffmpeg(request, monkeypatch):
-    """The export runs on the ffmpeg found as usual, and again on the one the app ships."""
-    from trace_grabber import tools
-    if request.param == "shipped":
-        shipped = _shipped_ffmpeg()
-        if shipped is None:
-            pytest.skip("the ffmpeg the app ships (bin/ffmpeg) isn't here")
-        monkeypatch.setattr(tools, "ffmpeg_path", lambda: str(shipped))
-        monkeypatch.setattr(export, "ffmpeg_path", lambda: str(shipped))
+@pytest.fixture
+def exporting_ffmpeg(real_ffmpeg):
+    """The real ffmpeg (as found, and as shipped), when it can export a game: the
+    clock is drawn with drawtext, which some builds leave out."""
     import subprocess
-    filters = subprocess.run([export.ffmpeg_path(), "-hide_banner", "-filters"], capture_output=True, text=True).stdout
+    filters = subprocess.run([real_ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True).stdout
     if " drawtext " not in filters:
         pytest.skip("this ffmpeg has no drawtext, so it can't export a game at all")
-    return export.ffmpeg_path()
+    return real_ffmpeg
 
 
 def _make(ffmpeg, path, seconds, picture=None, sound=None):
@@ -644,61 +625,104 @@ def _song(ffmpeg, folder):
     return _make(ffmpeg, folder / "song.m4a", 2, None, "sine=frequency=880:sample_rate=44100")
 
 
-def test_an_end_to_end_export_with_an_intro_and_outro_is_as_long_as_all_three(real_ffmpeg, tmp_path):
+def test_an_end_to_end_export_with_an_intro_and_outro_is_as_long_as_all_three(exporting_ffmpeg, tmp_path):
     from trace_grabber.music import Cue
-    game = _real_game(real_ffmpeg, tmp_path)
-    intro, outro = _clip(real_ffmpeg, tmp_path / "intro.mp4", 1), _clip(real_ffmpeg, tmp_path / "outro.mp4", 1, colour="maroon")
-    song = Cue(_song(real_ffmpeg, tmp_path), 0.0, 0.0, 2.0, -3.0, 0.5, 1.0)
+    game = _real_game(exporting_ffmpeg, tmp_path)
+    intro, outro = _clip(exporting_ffmpeg, tmp_path / "intro.mp4", 1), _clip(exporting_ffmpeg, tmp_path / "outro.mp4", 1, colour="maroon")
+    song = Cue(_song(exporting_ffmpeg, tmp_path), 0.0, 0.0, 2.0, -3.0, 0.5, 1.0)
     dest = tmp_path / "out" / "game (edited).mp4"
     seen = []
     export.export(REAL_GAME, [game], dest, intro=export.Bookend(intro, 1.0), outro=export.Bookend(outro, 1.0),
                   cues=(song,), duck=[(1.0, 2.0)], progress_cb=lambda pct, done: seen.append(done))
-    facts = _facts(real_ffmpeg, dest)
+    facts = _facts(exporting_ffmpeg, dest)
     assert abs(facts["duration"] - 5.0) <= 0.1 and facts["audio"] and (facts["width"], facts["height"]) == (640, 360)
     assert abs(facts["frames"] - 150) <= 3 and facts["loudest"] > -30
 
 
-def test_clips_at_another_rate_and_size_still_join_the_game(real_ffmpeg, tmp_path):
+def test_clips_at_another_rate_and_size_still_join_the_game(exporting_ffmpeg, tmp_path):
     # A phone's game may run at 29.92 and the clips be made at some other size: all of it is brought to the game's.
-    game = _real_game(real_ffmpeg, tmp_path, rate="29.92")
-    intro = _clip(real_ffmpeg, tmp_path / "intro.mp4", 1, size="656x368", rate="30")
-    outro = _clip(real_ffmpeg, tmp_path / "outro.mp4", 1, size="1280x720", rate="25")
+    game = _real_game(exporting_ffmpeg, tmp_path, rate="29.92")
+    intro = _clip(exporting_ffmpeg, tmp_path / "intro.mp4", 1, size="656x368", rate="30")
+    outro = _clip(exporting_ffmpeg, tmp_path / "outro.mp4", 1, size="1280x720", rate="25")
     dest = tmp_path / "game (edited).mp4"
     export.export(REAL_GAME, [game], dest, intro=export.Bookend(intro, 1.0), outro=export.Bookend(outro, 1.0))
-    facts = _facts(real_ffmpeg, dest)
+    facts = _facts(exporting_ffmpeg, dest)
     assert abs(facts["duration"] - 5.0) <= 0.1 and (facts["width"], facts["height"]) == (640, 360) and facts["audio"]
     assert abs(facts["frames"] - 5 * 29.92) <= 3
 
 
-def test_a_game_at_5994_joins_an_intro_rendered_at_5994(real_ffmpeg, tmp_path):
+def test_a_game_at_5994_joins_an_intro_rendered_at_5994(exporting_ffmpeg, tmp_path):
     from trace_grabber.music import Cue
-    game = _real_game(real_ffmpeg, tmp_path, rate="60000/1001")
-    intro = _clip(real_ffmpeg, tmp_path / "intro.mp4", 1, rate="60000/1001")
-    outro = _clip(real_ffmpeg, tmp_path / "outro.mp4", 1, rate="60000/1001")
+    game = _real_game(exporting_ffmpeg, tmp_path, rate="60000/1001")
+    intro = _clip(exporting_ffmpeg, tmp_path / "intro.mp4", 1, rate="60000/1001")
+    outro = _clip(exporting_ffmpeg, tmp_path / "outro.mp4", 1, rate="60000/1001")
     dest = tmp_path / "game (edited).mp4"
     export.export(REAL_GAME, [game], dest, intro=export.Bookend(intro, 1.0), outro=export.Bookend(outro, 1.0),
-                  cues=(Cue(_song(real_ffmpeg, tmp_path), 0.0, 3.5, 1.5, 0.0, 0.0, 1.0),))
-    facts = _facts(real_ffmpeg, dest)
+                  cues=(Cue(_song(exporting_ffmpeg, tmp_path), 0.0, 3.5, 1.5, 0.0, 0.0, 1.0),))
+    facts = _facts(exporting_ffmpeg, dest)
     assert abs(facts["duration"] - 5.0) <= 0.1 and facts["audio"] and abs(facts["fps"] - 59.94) < 0.01
     assert abs(facts["frames"] - 5 * 59.94) <= 4
 
 
 @pytest.mark.parametrize("game_sound", [True, False], ids=["sound-left-out", "game-without-sound"])
-def test_music_is_in_a_real_export_whatever_happens_to_the_games_sound(real_ffmpeg, tmp_path, game_sound):
+def test_music_is_in_a_real_export_whatever_happens_to_the_games_sound(exporting_ffmpeg, tmp_path, game_sound):
     from trace_grabber.music import Cue
-    game = _real_game(real_ffmpeg, tmp_path, sound=game_sound)
-    intro = _clip(real_ffmpeg, tmp_path / "intro.mp4", 1)
+    game = _real_game(exporting_ffmpeg, tmp_path, sound=game_sound)
+    intro = _clip(exporting_ffmpeg, tmp_path / "intro.mp4", 1)
     dest = tmp_path / "game (edited).mp4"
     export.export(REAL_GAME, [game], dest, sound=False, intro=export.Bookend(intro, 1.0),
-                  cues=(Cue(_song(real_ffmpeg, tmp_path), 0.0, 0.0, 2.0, 0.0, 0.0, 0.5),))
-    facts = _facts(real_ffmpeg, dest)
+                  cues=(Cue(_song(exporting_ffmpeg, tmp_path), 0.0, 0.0, 2.0, 0.0, 0.0, 0.5),))
+    facts = _facts(exporting_ffmpeg, dest)
     assert abs(facts["duration"] - 4.0) <= 0.1 and facts["audio"] and facts["loudest"] > -30
 
 
-def test_a_real_export_with_no_music_and_no_game_sound_has_no_sound_track(real_ffmpeg, tmp_path):
-    game = _real_game(real_ffmpeg, tmp_path, sound=False)
-    intro, outro = _clip(real_ffmpeg, tmp_path / "intro.mp4", 1), _clip(real_ffmpeg, tmp_path / "outro.mp4", 1)
+def test_a_real_export_with_no_music_and_no_game_sound_has_no_sound_track(exporting_ffmpeg, tmp_path):
+    game = _real_game(exporting_ffmpeg, tmp_path, sound=False)
+    intro, outro = _clip(exporting_ffmpeg, tmp_path / "intro.mp4", 1), _clip(exporting_ffmpeg, tmp_path / "outro.mp4", 1)
     dest = tmp_path / "game (edited).mp4"
     export.export(REAL_GAME, [game], dest, intro=export.Bookend(intro, 1.0), outro=export.Bookend(outro, 1.0))
-    facts = _facts(real_ffmpeg, dest)
+    facts = _facts(exporting_ffmpeg, dest)
     assert abs(facts["duration"] - 5.0) <= 0.1 and not facts["audio"] and facts["loudest"] is None
+
+
+def _silent_game(monkeypatch, duration=5000.0, audio=False):
+    monkeypatch.setattr(export, "video_info", lambda path: {"duration": duration, "width": 1920, "height": 1080,
+                                                           "bitrate": 5183, "audio": audio, "fps": 30.0})
+
+
+def test_a_clips_own_background_sound_is_kept_with_nothing_else_to_hear(monkeypatch, tmp_path):
+    ran = _fake_export(monkeypatch)
+    _silent_game(monkeypatch)
+    heard = export.Bookend(Path("/c/intro.mp4"), 6.0, sound=True)
+    export.export(PROJECT, ["/v/game.mp4"], tmp_path / "out.mp4", intro=heard)
+    assert ran["cmd"][ran["cmd"].index("[out]") + 1:ran["cmd"].index("[out]") + 3] == ["-map", "[mix]"] and "-c:a" in ran["cmd"]
+    assert "[intro][introa][game][gamea]concat=n=2:v=1:a=1[out][base]" in ran["graph"]
+    assert "anullsrc,atrim=0:1200.000" in ran["graph"] and ran["graph"].strip().endswith("[base]anull[mix]")
+    # The same with the game's sound left out, and an outro with sound behind an intro without.
+    _silent_game(monkeypatch, audio=True)
+    export.export(PROJECT, ["/v/game.mp4"], tmp_path / "out2.mp4", sound=False, intro=_intro(),
+                  outro=export.Bookend(Path("/c/outro.mp4"), 8.0, sound=True))
+    assert "[mix]" in ran["cmd"] and "[intro][introa][game][gamea][outro][outroa]concat=n=3:v=1:a=1" in ran["graph"]
+    # A clip without background sound still adds no sound track.
+    _silent_game(monkeypatch)
+    export.export(PROJECT, ["/v/game.mp4"], tmp_path / "out3.mp4", intro=export.Bookend(Path("/c/intro.mp4"), 6.0, sound=False))
+    assert "-c:a" not in ran["cmd"] and "[intro][game]concat=n=2:v=1:a=0[out]" in ran["graph"]
+    assert export.Bookend(Path("/c/intro.mp4"), 6.0).sound is False
+
+
+def test_the_outro_follows_the_game_as_cut_when_the_marks_run_past_the_video(monkeypatch, tmp_path):
+    # The marks end at 1300 s but the video stops at 1000: the game is 600 + 300 s, not the marks' 1200.
+    ran = _fake_export(monkeypatch)
+    _silent_game(monkeypatch, duration=1000.0)
+    export.export(PROJECT, ["/v/game.mp4"], tmp_path / "out.mp4", intro=_intro(), outro=_outro(), cues=(_song_cue(),))
+    assert "anullsrc,atrim=0:900.000," in ran["graph"] and "1200.000," not in ran["graph"].split("[game]")[1]
+    assert ran["total"] == 6 + 900 + 8
+
+
+def test_a_real_export_keeps_a_clips_own_sound(exporting_ffmpeg, tmp_path):
+    game = _real_game(exporting_ffmpeg, tmp_path, sound=False)
+    intro = _make(exporting_ffmpeg, tmp_path / "intro.mp4", 1, "color=c=navy:s=640x360:r=30", "sine=frequency=660:sample_rate=48000")
+    dest = tmp_path / "game (edited).mp4"
+    export.export(REAL_GAME, [game], dest, intro=export.Bookend(intro, 1.0, sound=True))
+    facts = _facts(exporting_ffmpeg, dest)
+    assert abs(facts["duration"] - 4.0) <= 0.1 and facts["audio"] and facts["loudest"] > -30

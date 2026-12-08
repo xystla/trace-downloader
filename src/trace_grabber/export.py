@@ -37,9 +37,17 @@ class Piece:
 
 @dataclass(frozen=True)
 class Bookend:
-    """An intro or outro clip, already made at the game's size, and how long it plays."""
+    """An intro or outro clip, already made at the game's size, and how long it
+    plays. `sound` is True when its own background sound is meant to be heard."""
     clip: Path
     length: float
+    sound: bool = False
+
+
+def _hears(audio: bool, intro, outro, cues) -> bool:
+    """Whether a joined export has anything to hear: the game's sound, music,
+    or a clip's own background sound."""
+    return audio or bool(cues) or any(end.sound for end in (intro, outro) if end)
 
 
 def video_info(path, need_picture: bool = True) -> dict:
@@ -139,7 +147,8 @@ def filter_script(pieces, plates, lay: dict, font: str, size=(1920, 1080), fps: 
     An `intro` and `outro` (Bookends) are the next inputs, then one per music
     cue. With any of them the game is joined between the clips and the music
     mixed in (see _join_graph and _sound_graph); `audio` is then whether the
-    game's own sound is kept, and `game_len` how long the game runs."""
+    game's own sound is kept, and `game_len` how long the game runs as cut
+    (the pieces' lengths added up, when not given)."""
     lines = []
     same = [f"fps={fps:g}", f"scale={size[0]}:{size[1]}", "format=yuv420p", "setsar=1"]
     for i, piece in enumerate(pieces):
@@ -172,7 +181,7 @@ def filter_script(pieces, plates, lay: dict, font: str, size=(1920, 1080), fps: 
     lines.append(f"[{last}]" + ",".join(_clock(lay, font, slide)) + ("[game]" if joined else "[out]"))
     if joined:
         first = n + len(plates)
-        hear = audio or bool(cues)
+        hear = _hears(audio, intro, outro, cues)
         game_len = game_len if game_len is not None else sum(piece.length for piece in pieces)
         game_sound, mix = (_sound_graph(first + bool(intro) + bool(outro), audio, cues, duck,
                                         intro.length if intro else 0.0, game_len) if hear else ([], []))
@@ -330,6 +339,7 @@ def export(project: dict, files, dest, quality: str = "best", progress_cb=None, 
     audio = sound and all(info["audio"] for info in infos)
     scale = infos[0]["height"] / 1080
     total = edit.play_length(segments)
+    cut = sum(part.length for part in parts)     # the game as cut: less than `total` when the marks run past the video
     changes = edit.score_changes(project["marks"], segments)
     with tempfile.TemporaryDirectory(prefix="tracedown-export-") as folder:
         work = Path(folder)
@@ -344,13 +354,14 @@ def export(project: dict, files, dest, quality: str = "best", progress_cb=None, 
         (work / "graph.txt").write_text(
             filter_script(parts, plates, scorebug.layout(scale, project["home"], project["away"], bug, crests), "font.ttf",
                           size=(infos[0]["width"], infos[0]["height"]), fps=infos[0]["fps"], audio=audio, total=total, grade=project.get("grade"),
-                          intro=intro, outro=outro, cues=cues, duck=duck, game_len=total),
+                          intro=intro, outro=outro, cues=cues, duck=duck, game_len=cut),
             encoding="utf-8")
         dest.parent.mkdir(parents=True, exist_ok=True)
         clips = [["-t", f"{end.length:.3f}", "-i", str(end.clip)] for end in (intro, outro) if end]
         extra = clips + [["-i", str(cue.path)] for cue in cues]
-        whole = (intro.length if intro else 0) + total + (outro.length if outro else 0)
-        _write_out(dest, parts, plates, work, quality, infos, audio or bool(cues), whole, progress_cb, on_proc, extra)
+        whole = (intro.length if intro else 0) + cut + (outro.length if outro else 0)
+        _write_out(dest, parts, plates, work, quality, infos, _hears(audio, intro, outro, cues), whole, progress_cb,
+                   on_proc, extra)
 
 
 def same_rates(infos) -> tuple:
