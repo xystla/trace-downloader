@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>TraceDown scene</title>
+<link rel="stylesheet" href="scenes.css">
+<style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style>
+</head>
+<body>
+<!-- The page Chromium draws a scene on: one stage across the window, as window.stage. -->
+<script src="scenes.js"></script>
+<script>window.stage = TDScenes.mount(document.body);</script>
+</body>
+</html>

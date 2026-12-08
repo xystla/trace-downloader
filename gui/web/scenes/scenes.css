@@ -1,0 +1,78 @@
+/* The scenes (thumbnail designs; later the intro and outro), drawn on a fixed
+   1920x1080 stage that is scaled to fit with a transform. Every size is in px on
+   that stage (the mockups' 1cqw = 19.2px), and every rule starts with .td- so the
+   Editor's page can load this sheet too. Kept to what macOS 11's WebKit draws:
+   no cqw, container queries, text-box, :has(), nesting, aspect-ratio, inset or flex gap. */
+@font-face{font-family:"td-barlow";src:url(../fonts/BarlowSemiCondensed-SemiBold.ttf)}
+@font-face{font-family:"td-bebas";src:url(../fonts/BebasNeue-Regular.ttf)}
+@font-face{font-family:"td-anton";src:url(../fonts/Anton-Regular.ttf)}
+@font-face{font-family:"td-saira";src:url(../fonts/SairaCondensed-SemiBold.ttf)}
+@font-face{font-family:"td-titillium";src:url(../fonts/TitilliumWeb-SemiBold.ttf)}
+@font-face{font-family:"td-poppins";src:url(../fonts/Poppins-SemiBold.ttf)}
+
+.td-holder{position:relative;width:100%;overflow:hidden}
+.td-stage{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;transform-origin:0 0;
+  font-family:"td-bebas",Impact,sans-serif;font-weight:normal;color:#fff;background:#000}
+.td-stage.td-transparent,.td-transparent .td-scene{background:transparent}
+.td-scene{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden}
+.td-full{position:absolute;left:0;top:0;right:0;bottom:0}
+.td-line{white-space:nowrap}
+
+/* A picture: object-position and transform-origin are its focal point, the transform its zoom. */
+.td-pic{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block;max-width:none}
+
+/* Crests: a picture, or a shield in the team's colour with its code. */
+.td-crest{position:absolute;-webkit-filter:drop-shadow(0 23.04px 30.72px rgba(0,0,0,.5));filter:drop-shadow(0 23.04px 30.72px rgba(0,0,0,.5))}
+.td-crest img,.td-crest svg{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;display:block}
+
+/* Info bubbles (date, kickoff, ground). Their sizes are set by scenes.js so a long row can shrink. */
+.td-bubbles{position:absolute;display:flex;justify-content:center;align-items:flex-end}
+.td-bubble{display:inline-flex;flex:none;align-items:center;justify-content:center;box-sizing:border-box;
+  border-radius:999px;line-height:1;white-space:nowrap;background:var(--td-bubble-bg,#fff);color:var(--td-bubble-ink,#111)}
+.td-bubble-words{display:block;line-height:1}
+.td-dot{display:inline-block;flex:none;border-radius:50%;background:var(--td-bubble-ink,#111)}
+.td-bubbles.td-nodots .td-dot{display:none}
+.td-bubbles[data-shape=soft] .td-bubble{border-radius:19.2px}
+.td-bubbles[data-shape=square] .td-bubble{border-radius:0}
+.td-bubbles[data-shape=outline] .td-bubble{background:transparent;box-shadow:inset 0 0 0 5.76px var(--td-bubble-bg,#fff)}
+
+/* Floodlights (mockup a) */
+.td-floodlights{background:#071022}
+.td-floodlights .td-back-pic{position:absolute;left:-57.6px;top:-57.6px;right:-57.6px;bottom:-57.6px;overflow:hidden;
+  -webkit-filter:blur(8.64px) brightness(.9);filter:blur(8.64px) brightness(.9)}
+.td-floodlights .td-drawn{background:radial-gradient(ellipse 30% 40% at 12% 0%,rgba(190,220,255,.85),transparent 70%),radial-gradient(ellipse 30% 40% at 88% 0%,rgba(190,220,255,.85),transparent 70%),radial-gradient(ellipse 80% 50% at 50% 115%,#1f7a3a,transparent 70%),linear-gradient(#0b1530,#071022 55%,#0d3a1e)}
+.td-floodlights .td-shade{background:radial-gradient(ellipse 70% 60% at 50% 50%,rgba(0,0,0,.25),transparent 75%),linear-gradient(rgba(0,0,0,0) 60%,rgba(0,0,0,.35))}
+.td-floodlights .td-title{position:absolute;top:57.6px;left:57.6px;right:57.6px;text-align:center;line-height:1;letter-spacing:.04em}
+.td-floodlights .td-vs{position:absolute;left:710.4px;width:499.2px;top:540px;-webkit-transform:translateY(-50%);transform:translateY(-50%);text-align:center;line-height:1}
+.td-floodlights .td-bubbles{left:57.6px;right:57.6px;bottom:67.2px}
+.td-floodlights .td-crest-home{left:13%;top:26%;width:24%;height:46%}
+.td-floodlights .td-crest-away{right:13%;top:26%;width:24%;height:46%}
+
+/* Team colours (mockup b) */
+.td-colours{background:#000}
+.td-colours .td-side{position:absolute;left:0;top:0;right:0;bottom:0}
+.td-colours .td-side-l{-webkit-clip-path:polygon(0 0,56% 0,46% 100%,0 100%);clip-path:polygon(0 0,56% 0,46% 100%,0 100%)}
+.td-colours .td-side-r{-webkit-clip-path:polygon(56% 0,100% 0,100% 100%,46% 100%);clip-path:polygon(56% 0,100% 0,100% 100%,46% 100%)}
+.td-colours .td-centre{position:absolute;left:27%;right:27%;top:0;bottom:0;background:linear-gradient(#111,#000);
+  -webkit-transform:skewX(-10deg);transform:skewX(-10deg);box-shadow:0 0 76.8px rgba(0,0,0,.7);overflow:hidden}
+.td-colours .td-centre-pic{position:absolute;left:-230.4px;right:-230.4px;top:0;bottom:0;overflow:hidden;-webkit-transform:skewX(10deg);transform:skewX(10deg)}
+.td-colours .td-dim{background:rgba(0,0,0,.55)}
+.td-colours .td-mid{position:absolute;left:28%;right:28%;top:0;bottom:0;display:flex;flex-direction:column;align-items:stretch;justify-content:center;text-align:center}
+.td-colours .td-names{line-height:.95;text-shadow:0 5.76px 19.2px rgba(0,0,0,.6)}
+.td-colours .td-vs{margin:11.52px 0;line-height:1}
+.td-colours .td-info{line-height:1.3;letter-spacing:.12em;opacity:.9;margin-top:28.8px}
+.td-colours .td-title{line-height:1;margin-bottom:19.2px}
+.td-colours .td-crest-home{left:3%;top:22%;width:21%;height:56%}
+.td-colours .td-crest-away{right:3%;top:22%;width:21%;height:56%}
+
+/* Match panel (mockup c) */
+.td-panel{background:#000}
+.td-panel .td-right{position:absolute;left:40%;top:0;right:0;bottom:0;overflow:hidden}
+.td-panel .td-slab{position:absolute;left:0;top:0;bottom:0;width:58%;
+  -webkit-clip-path:polygon(0 0,100% 0,86% 100%,0 100%);clip-path:polygon(0 0,100% 0,86% 100%,0 100%)}
+.td-panel .td-crest-home{left:5%;top:5%;width:13%;height:30%}
+.td-panel .td-crest-away{left:20%;top:5%;width:13%;height:30%}
+.td-panel .td-text{position:absolute;left:96px;top:422.4px;width:820px}
+.td-panel .td-title{line-height:1;letter-spacing:.25em}
+.td-panel .td-headline{line-height:.92;margin-top:19.2px;white-space:pre}
+.td-panel .td-info{line-height:1.4;opacity:.8;margin-top:28.8px}
