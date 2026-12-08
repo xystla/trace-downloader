@@ -505,6 +505,7 @@ function savedSound() {
 }
 
 function keepSound(video) {
+  if ("dip" in video.dataset) return;     // the Editor's preview dipping the game under music: not your volume
   // A slider pulled to nothing is a mute: the volume to come back to is the last one heard.
   const sound = { muted: video.muted || video.volume === 0, volume: video.volume || savedSound().volume };
   try { localStorage.setItem("sound", JSON.stringify(sound)); } catch (e) { /* not kept */ }
@@ -3026,7 +3027,7 @@ async function openEditor(id) {
   el("edBody").hidden = !(res && res.ok);
   edPlacePicker();
   el("edHint").hidden = !!(res && res.ok);
-  if (!(res && res.ok)) { ed.id = null; edListGames(); return; }
+  if (!(res && res.ok)) { ed.id = null; edListGames(); if (window.edScenes) edScenes.opened(null); return; }     // nothing plays unseen
   Object.assign(ed, { id, project: res.project, segments: res.segments, problems: res.problems,
     sources: res.sources, duration: res.duration, layout: res.layout, score: res.score, current: -1 });
   Object.assign(edHistory, { last: JSON.stringify(ed.project.marks), undo: [], redo: [] });

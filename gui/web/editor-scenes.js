@@ -235,7 +235,7 @@
       if (!behind) back.pause();
       shownLook = look;
       backLook(look);
-    }).catch(() => {}).then(() => {
+    }).catch((e) => console.error("The preview couldn't be drawn:", e)).then(() => {
       if (at !== drawn) return;
       drawing = 0;
       if (showing === kind && kind !== "thumbnail") tick();
@@ -327,7 +327,7 @@
 
   // The preview runs the scene and, when its music overlaps the game, the game's first kept
   // seconds after the intro or its last kept seconds before the outro; then it starts again.
-  const play = { on: false, from: 0, t: 0, raf: 0, game: false, seeking: false, home: 0, volume: 1 };
+  const play = { on: false, from: 0, t: 0, raf: 0, game: false, seeking: false, home: 0, of: null };
   const cues = { intro: { key: "", cue: null, asked: 0 }, outro: { key: "", cue: null, asked: 0 } };
 
   function lengths(kind) {
@@ -353,6 +353,7 @@
     music.pause();
     back.pause();
     if (play.game) video.pause();
+    undip();
     tick();
   }
   function stopPlaying() {
@@ -395,7 +396,8 @@
     const sceneAt = kind === "intro" ? Math.min(t, span.scene) : Math.max(0, t - span.game);
     const kept = keptLength();
     if (inTheGame && kept > 0) {
-      inGame(true, kind === "intro" ? gameAt : kept - span.game + gameAt, s.music.game_sound === "duck");
+      // A game shorter than the outro's overlap plays from its start.
+      inGame(true, kind === "intro" ? gameAt : Math.max(0, kept - span.game + gameAt), s.music.game_sound === "duck");
       back.pause();
     } else {
       inGame(false);
@@ -426,22 +428,15 @@
 
   // Show the game (at `k` seconds into what is kept) in place of the scene, or go back to the scene.
   function inGame(on, k, duck) {
-    if (!on) {
-      if (!play.game) return;
-      play.game = false;
-      frame.classList.remove("sc-ingame");
-      video.pause();
-      video.volume = play.volume;
-      edSeek(play.home);              // the playhead goes back to where it was
-      return;
-    }
+    if (!on) { leaveGame(true); return; }
     if (!play.game) {
       play.game = true;
       play.home = edClock();
-      play.volume = video.volume;
+      play.of = ed.id;
       frame.classList.add("sc-ingame");
     }
-    video.volume = play.volume * (duck ? DUCK : 1);
+    if (play.on) dip(duck); else undip();      // paused, nothing is heard: your volume stays as it is
+    if (video.playbackRate !== 1) video.playbackRate = 1;     // the preview plays the game at its own speed, whatever yours
     const want = keptAt(k);
     if (play.seeking) return;
     const off = Math.abs(edClock() - want) > (play.on ? 0.5 : 0.05);
@@ -456,6 +451,31 @@
     } else if (!play.on && !video.paused) {
       video.pause();
     }
+  }
+
+  // The game's sound dips under the music. The volume you set is kept aside while it does, and
+  // isn't remembered as yours (app.js's keepSound looks for it), so it is exactly what comes back.
+  function dip(duck) {
+    if (!("dip" in video.dataset)) video.dataset.dip = String(video.volume);
+    video.volume = Number(video.dataset.dip) * (duck ? DUCK : 1);
+  }
+  function undip() {
+    if (!("dip" in video.dataset)) return;
+    const yours = Number(video.dataset.dip);
+    delete video.dataset.dip;
+    video.volume = yours;
+  }
+  // The preview's game part is over, however it ended: your volume and speed come back, and
+  // (unless another game was opened meanwhile) the playhead goes back to where it was.
+  function leaveGame(seekBack) {
+    undip();
+    play.seeking = false;
+    if (!play.game) return;
+    play.game = false;
+    frame.classList.remove("sc-ingame");
+    video.pause();
+    video.playbackRate = video.defaultPlaybackRate;
+    if (seekBack && ed.id === play.of) edSeek(play.home);
   }
 
   // The scene's music (from scene_music): heard from `at` for `length` seconds, from `start` into
@@ -607,10 +627,10 @@
     at.className = "sc-number";
     at.dataset.set = "background.start";
     at.setAttribute("aria-label", "Seconds into the video it starts from");
-    start.append(node("span", null, "Start at"), at, node("span", "caption", "seconds into the video"));
-    const usual = kind === "intro" ? "the stadium lights stand in" : "the team colours glow stands in";
+    start.append(node("span", null, "Start the video at"), at, node("span", "caption", "seconds"));
+    const usual = kind === "intro" ? "the stadium lights stand in, as they will" : "the team colours glow stands in, as it will";
     box.append(photo, movie, moment, start, node("p", "caption warn sc-gone",
-      `That one can't be shown, so ${usual}, as they will in the export. Choose it again, or pick something else.`));
+      `That one can't be shown, so ${usual} in the export. Choose it again, or pick something else.`));
   });
 
   // The Music tab, the same for the intro and the outro but for how it meets the game.
@@ -620,7 +640,7 @@
     pane.innerHTML = `
       <label class="ed-look"><span>Track</span><select data-set="music.track" aria-label="The ${kind}'s music">
         <option value="none">No music</option><option value="intro">Default (intro)</option>
-        <option value="outro">Default (outro)</option><option value="file">Your own song…</option></select></label>
+        <option value="outro">Default (outro)</option><option value="file">Your own file…</option></select></label>
       <div class="sc-pics" data-when="music.track=file"><button type="button" data-pick="music" title="Choose an MP3, M4A, AAC or WAV song.">Choose another song…</button></div>
       <div data-when="music.track=intro|outro|file">
         <label class="ed-look"><span>Line up</span><select data-set="music.lineup" aria-label="How the song lines up with the ${kind}">
@@ -760,6 +780,8 @@
       const input = e.target;
       if (!input.dataset.set || input.type === "checkbox" || input.tagName === "SELECT") return;
       if (input.type === "range" && input.nextElementSibling) input.nextElementSibling.textContent = input.value + (input.dataset.unit || "%");
+      // A number box being cleared to type another keeps the number it had until there is one.
+      if (input.type === "number" && !input.value.trim()) return;
       const value = kept(input);
       if (typeof value === "number" && !isFinite(value)) return;
       change(kind, (s) => set(kind, s, input.dataset.set, value));
@@ -982,9 +1004,8 @@
       local = null;
       KINDS.forEach((kind) => say(kind, ""));
       saveButton.disabled = false;
-      // Another game: its own playhead, music and pictures.
-      play.game = false;
-      frame.classList.remove("sc-ingame");
+      // Another game: its own playhead, music and pictures. The game part ends with your volume back.
+      leaveGame(false);
       cues.intro.key = cues.outro.key = "";
       if (showing && showing !== "thumbnail") startPlaying(0);
     }
