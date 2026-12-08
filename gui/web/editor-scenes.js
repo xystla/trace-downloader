@@ -5,7 +5,7 @@
    its edit), api(), el(), node(), edSave(), edClock(), edSeek(), clock(), edCrestRev,
    edOnTime and edFocus.
 
-   window.edScenes = {render(project), opened(fold|null), project(), thumbnailDone(p), seek(t)} */
+   window.edScenes = {render(project), opened(fold|null), project(), thumbnailDone(p), seek(t), flush()} */
 (function () {
   "use strict";
 
@@ -69,6 +69,7 @@
   let shownLook = null;            // the intro's or outro's look as last drawn
   // Changes made here and not yet saved: an answer to an earlier save mustn't undo them.
   let rev = 0, sent = 0, local = null, wait = 0, gameId = null;
+  let saving = Promise.resolve();  // the last save sent from here, answered once it is kept
   // Each scene's pictures as addresses, fetched again only when what they depend on changes.
   const assets = {};
   let assetsRev = 0, fetches = 0;
@@ -161,7 +162,13 @@
   function send() {
     clearTimeout(wait);
     sent = rev;
-    return edSave();
+    saving = edSave();
+    return saving;
+  }
+  // A change still waiting to be saved is saved now (and one on its way is waited for):
+  // the export reads the saved edit.
+  function flush() {
+    return rev !== sent ? send() : saving;
   }
 
   // ---- the preview over the video -----------------------------------------------
@@ -179,13 +186,14 @@
       s.scene || "", bg.kind, bg.file, bg.game_t, s.length]));
   }
 
-  // Whether a picked photo, video or clip can't be shown (it has gone, or none was picked):
-  // then the usual background stands in, as it does in the export.
+  // Whether a picked photo, video or clip can't be shown (it has gone, none was picked, or the
+  // video won't play): then the usual background stands in, as it does in the export.
+  const unplayable = new Set();    // the videos that wouldn't play here
   function missing(found, s, kind) {
     const bg = s.background;
     if (kind === "intro" && s.scene === "teams") return false;
     if (bg.kind === "photo") return !found.background;
-    return (bg.kind === "video" || bg.kind === "game") && !found.video;
+    return (bg.kind === "video" || bg.kind === "game") && (!found.video || unplayable.has(found.video));
   }
 
   function assetsFor(project, kind) {
@@ -250,6 +258,14 @@
   back.preload = "auto";
   back.loop = true;
   back.style.display = "none";
+  // A video that is there but won't play is shown as one that has gone: the usual background stands in.
+  back.addEventListener("error", () => {
+    const url = back.dataset.src;
+    if (!url || unplayable.has(url)) return;
+    unplayable.add(url);
+    assetsRev += 1;                // ask again, so the usual background's are fetched
+    if (showing && showing !== "thumbnail") draw();
+  });
   box.append(back);
   const music = document.createElement("audio");
   music.preload = "auto";
@@ -1032,6 +1048,6 @@
     show(kind);
   }
 
-  window.edScenes = { render, opened, project: () => ed.project, thumbnailDone, seek };
+  window.edScenes = { render, opened, project: () => ed.project, thumbnailDone, seek, flush };
   opened(null);
 })();

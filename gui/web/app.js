@@ -3817,7 +3817,10 @@ function edDrawExport() {
         Object.assign(edRun, { note: "", warn: false, done: null });
         edLetGo();
         let res;
-        try { res = await api().export_start(ed.id, edRun.quality, edRun.sound); } catch (e) { res = { ok: false, error: String(e) }; }
+        try {
+          if (window.edScenes) await edScenes.flush();     // a scene change still waiting to be saved is in the export
+          res = await api().export_start(ed.id, edRun.quality, edRun.sound);
+        } catch (e) { res = { ok: false, error: String(e) }; }
         if (res && res.ok) Object.assign(edRun, { id: ed.id, percent: 0, eta: null, step: "" });
         else Object.assign(edRun, { note: (res && res.error) || "The export couldn't start.", warn: true });
         edDrawExport();
