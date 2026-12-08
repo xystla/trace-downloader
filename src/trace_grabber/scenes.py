@@ -39,7 +39,7 @@ THUMBNAIL = {
     "texts": {"floodlights.title": line("bebas", "#ffffff"), "floodlights.vs": line("bebas", "#ffffff", "VS"),
               "colours.title": line("bebas", "#ffd84a"), "colours.names": line("bebas", "#ffffff"),
               "colours.vs": line("bebas", "#ffd84a", "VS"), "colours.info": line("poppins", "#ffffff"),
-              "panel.title": line("poppins", "#b3121f"), "panel.headline": line("bebas", "#2d0a3c", "FULL MATCH"),
+              "panel.title": line("poppins", "#b3121f"), "panel.headline": line("bebas", "#2d0a3c", "FULL\nMATCH"),
               "panel.info": line("poppins", "#2d0a3c")},
     "bubbles": {"color": "#ffffff", "ink": "#111111", "font": "poppins", "dots": True, "shape": "pill",
                 "show": {"date": True, "kickoff": True, "ground": True}},

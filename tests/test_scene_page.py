@@ -87,6 +87,18 @@ def test_a_team_with_no_crest_gets_a_shield_in_its_colour_with_its_code(page, de
 
 
 @pytest.mark.parametrize("design", DESIGNS)
+def test_crests_and_pictures_that_wont_load_never_show_broken(page, design, tmp_path):
+    look, facts = settings(design)
+    look["colours"]["centre"] = "picture"
+    gone = lambda name: (tmp_path / name).as_uri()          # files that aren't there
+    show(page, look, facts, {"crests": {"home": gone("home.png"), "away": gone("away.png")},
+                             "picture": gone("picture.jpg"), "centre": gone("centre.jpg"), "panel": gone("panel.jpg")})
+    assert page.evaluate("document.querySelectorAll('.td-shield').length") == 2
+    sizes = page.evaluate("[...document.images].map(i => [i.src, i.naturalWidth])")
+    assert sizes and all(width > 0 for _, width in sizes), sizes
+
+
+@pytest.mark.parametrize("design", DESIGNS)
 def test_long_names_and_titles_stay_inside_the_picture(page, design):
     long = "SADDLEBACK VALLEY UNITED FC"
     p = project(design, title="THE VERY LONG CUP FINAL TITLE!", ground="Saddleback Valley Sports Park North")
@@ -161,7 +173,6 @@ def test_a_line_that_is_off_is_not_shown(page):
 
 def test_the_panel_headline_breaks_where_the_words_do(page):
     look, facts = settings("panel")
-    look["texts"]["panel.headline"]["words"] = "FULL\nMATCH"
     show(page, look, facts)
     assert page.evaluate("document.querySelector('[data-text=\"panel.headline\"]').innerText") == "FULL\nMATCH"
     assert page.evaluate("document.querySelector('[data-text=\"panel.title\"]').textContent") == "— WEEK 9 —"
