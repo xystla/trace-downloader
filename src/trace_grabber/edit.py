@@ -84,6 +84,7 @@ def clean(project) -> dict:
             "crests": {which: (project.get("crests") or {}).get(which) is True if isinstance(project.get("crests"), dict) else False
                        for which in CRESTS},
             "thumbnail": scenes.clean_thumbnail(project.get("thumbnail")),
+            "intro": scenes.clean_intro(project.get("intro")), "outro": scenes.clean_outro(project.get("outro")),
             "marks": sorted(marks, key=lambda m: m["t"])}
 
 

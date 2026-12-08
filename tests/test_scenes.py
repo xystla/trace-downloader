@@ -93,3 +93,77 @@ def test_a_new_edit_starts_from_what_was_carried_over_with_this_games_date():
     start = scenes.starting({"thumbnail": {"design": "colours"}}, "2026-12-06")
     assert start["thumbnail"]["design"] == "colours" and start["thumbnail"]["match"]["date"] == "Sun 6 Dec"
     assert scenes.starting(None, "")["thumbnail"] == scenes.THUMBNAIL
+
+
+def test_a_goal_at_twelve_thirty_four_is_the_thirteenth_minute():
+    marks = [{"kind": "start", "t": 100.0}, {"kind": "goal_home", "t": 854.0},
+             {"kind": "goal_away", "t": 100.0 + 720.0}, {"kind": "end", "t": 3000.0}]
+    assert scenes.goal_minutes(marks, [(100.0, 3000.0)]) == {"home": ["13'"], "away": ["13'"]}
+
+
+def test_a_goal_in_the_first_second_is_the_first_minute():
+    marks = [{"kind": "goal_home", "t": 100.5}]
+    assert scenes.goal_minutes(marks, [(100.0, 3000.0)]) == {"home": ["1'"], "away": []}
+
+
+def test_minutes_follow_the_clock_with_the_breaks_cut_out():
+    segments = [(0.0, 1200.0), (1800.0, 3000.0)]           # a ten-minute break after twenty minutes
+    marks = [{"kind": "goal_home", "t": 600.0}, {"kind": "goal_home", "t": 1830.0}, {"kind": "goal_away", "t": 2100.0}]
+    assert scenes.goal_minutes(marks, segments) == {"home": ["11'", "21'"], "away": ["26'"]}
+
+
+def test_a_goal_inside_a_break_has_no_minute():
+    marks = [{"kind": "goal_home", "t": 1500.0}]
+    assert scenes.goal_minutes(marks, [(0.0, 1200.0), (1800.0, 3000.0)]) == {"home": [], "away": []}
+
+
+def test_the_facts_carry_the_score_and_the_goal_minutes():
+    p = edit.clean({"marks": [{"kind": "goal_home", "t": 10.0}, {"kind": "goal_home", "t": 700.0},
+                              {"kind": "goal_away", "t": 5000.0}]})
+    f = scenes.facts(p, [(0.0, 3000.0)])
+    assert f["score"] == {"home": 2, "away": 0} and f["goals"] == {"home": ["1'", "12'"], "away": []}
+
+
+def test_intro_and_outro_start_off_at_six_seconds():
+    i, o = scenes.clean_intro(None), scenes.clean_outro(None)
+    assert (i["on"], i["length"], i["scene"], i["background"]["start"]) == (False, 6, "vs", 3.0)
+    assert (o["on"], o["length"], o["layout"], o["music"]["lineup"]) == (False, 6, "classic", "end")
+    assert i["music"]["overlap"] == 0 and o["music"]["track"] == "outro"
+
+
+def test_a_length_that_isnt_offered_falls_back_to_six():
+    assert scenes.clean_intro({"length": 5})["length"] == 6
+    assert scenes.clean_outro({"length": 8})["length"] == 8
+
+
+def test_into_the_game_is_kept_between_0_and_15_seconds():
+    assert scenes.clean_intro({"music": {"overlap": 40}})["music"]["overlap"] == 15
+    assert scenes.clean_outro({"music": {"overlap": -3}})["music"]["overlap"] == 0
+    assert scenes.clean_intro({"music": {"overlap": 7}})["music"]["overlap"] == 7
+
+
+def test_a_background_kind_must_be_one_that_scene_offers():
+    assert scenes.clean_intro({"background": {"kind": "glow"}})["background"]["kind"] == "stadium"
+    assert scenes.clean_outro({"background": {"kind": "slant"}})["background"]["kind"] == "slant"
+
+
+def test_changing_the_intros_match_details_never_changes_the_thumbnails():
+    p = edit.clean({"thumbnail": {"match": {"title": "WEEK 9"}}})
+    assert scenes.look(p, "intro")["match"]["title"] == "WEEK 9"
+    p["intro"]["match"] = {"title": "FINAL"}
+    p = edit.clean(p)
+    assert scenes.look(p, "intro")["match"]["title"] == "FINAL" and p["thumbnail"]["match"]["title"] == "WEEK 9"
+
+
+def test_the_intro_and_outro_carry_over_without_this_matchs_parts():
+    p = edit.clean({"intro": {"on": True, "match": {"title": "FINAL"}, "teams": {"away": {"color": "#000002"}},
+                              "texts": {"teams.away_line": {"on": True, "words": "AWAY TODAY"}},
+                              "background": {"kind": "game", "game_t": 90.0}},
+                    "outro": {"on": True, "teams": {"away": {"color": "#000003"}},
+                              "background": {"kind": "game", "game_t": 5.0}}})
+    kept = scenes.carry_over(p)
+    assert kept["intro"]["on"] and kept["intro"]["match"] is None and kept["intro"]["teams"]["away"]["color"] is None
+    assert kept["intro"]["texts"]["teams.away_line"] == scenes.INTRO["texts"]["teams.away_line"]
+    assert kept["intro"]["background"]["kind"] == "stadium" and kept["intro"]["background"]["game_t"] is None
+    assert kept["outro"]["on"] and kept["outro"]["teams"]["away"]["color"] is None
+    assert kept["outro"]["background"]["kind"] == "glow" and kept["outro"]["background"]["game_t"] is None

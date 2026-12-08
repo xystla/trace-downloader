@@ -15,6 +15,13 @@ SHAPES = ("pill", "soft", "square", "outline")
 WORDS_LINES = 2                 # words are at most this many lines...
 WORDS_LENGTH = 60               # ...and this many characters
 MATCH_LENGTH = 40               # a match detail (title, date, kickoff, ground) is no longer than this
+LENGTHS = (4, 6, 8)             # an intro or outro runs this many seconds
+SCENES = ("teams", "vs")
+LAYOUTS = ("classic", "bar", "split")
+VS_STYLES = ("circle", "diamond", "shield", "badge", "stripe", "slash", "lines", "text")
+VS_SIZES = (0.8, 1.0, 1.25)
+INTRO_BACKGROUNDS = ("stadium", "thumb", "drawn", "photo", "video", "game")
+OUTRO_BACKGROUNDS = ("glow", "blend", "slant", "halves", "thumb", "drawn", "plain", "photo", "video", "game")
 SHADE = -0.4                    # a team's second colour, when not chosen: this much darker than the first
 
 
@@ -24,6 +31,12 @@ def line(font: str, color: str, words: str = "", on: bool = True) -> dict:
 
 def picture(zoom: float, x: int, y: int) -> dict:
     return {"file": None, "zoom": zoom, "x": x, "y": y}
+
+
+def music(track: str, lineup: str) -> dict:
+    """A scene's music setting; the person turns it down, trims it or picks a file."""
+    return {"track": track, "file": None, "start": 0.0, "lineup": lineup, "volume": 100,
+            "fade_in": True, "fade_out": True, "overlap": 0, "game_sound": "duck"}
 
 
 def _teams() -> dict:
@@ -49,12 +62,51 @@ THUMBNAIL = {
               "right": "picture", "picture": picture(1.0, 50, 50), "frame_t": None},
 }
 
+def _bubbles() -> dict:
+    return copy.deepcopy(THUMBNAIL["bubbles"])
+
+
+MUSIC_INTRO = music("intro", "start")
+MUSIC_OUTRO = music("outro", "end")
+INTRO = {
+    "on": False, "scene": "vs", "length": 6,
+    "match": None,                                  # None: the thumbnail's details; a dict once edited here
+    "teams": _teams() | {"gradient": True, "pattern": "lines", "motion": "moving"},
+    "texts": {"teams.home_name": line("barlow", "#ffffff"), "teams.home_line": line("barlow", "#ffffff", "", False),
+              "teams.away_name": line("barlow", "#ffffff"), "teams.away_line": line("barlow", "#ffffff", "", False),
+              "vs.title": line("bebas", "#ffffff"), "vs.vs": line("bebas", "#ffffff", "VS"),
+              "vs.bubbles": line("poppins", "#111111")},
+    "vs": {"style": "text", "size": 1.0, "fill": "#1a1a1a", "ring": "#ffffff", "ring_on": True,
+           "title_glow": True, "glow_color": "#8cbeff"},
+    "bubbles": _bubbles(),
+    "background": {"kind": "stadium", "file": None, "start": 3.0, "soft": True, "darken": 0, "game_t": None,
+                   "sound": "off"},
+    "music": MUSIC_INTRO,
+}
+OUTRO = {
+    "on": False, "layout": "classic", "length": 6,
+    "teams": _teams(),
+    "gradient": True, "arrive": "pop", "ending": "fade",
+    "texts": {"top": line("poppins", "#ffd84a", "FULL TIME"), "score": line("bebas", "#ffffff"),
+              "names": line("bebas", "#ffffff"), "goals": line("poppins", "#ffffff"),
+              "bottom": line("poppins", "#ffffff", "THANKS FOR WATCHING", False)},
+    "background": {"kind": "glow", "file": None, "start": 0.0, "color": "#111111", "soft": True, "darken": 0,
+                   "pattern": "plain", "motion": "moving", "game_t": None, "sound": "off"},
+    "music": MUSIC_OUTRO,
+}
+
 # The values a setting may take, by its name, where it is not free.
 CHOICES = {"design": THUMB_DESIGNS, "pattern": PATTERNS, "shape": SHAPES, "font": FONTS,
-           "background": ("picture", "drawn"), "centre": ("black", "picture"), "right": ("picture", "frame")}
+           "background": ("picture", "drawn"), "centre": ("black", "picture"), "right": ("picture", "frame"),
+           "scene": SCENES, "layout": LAYOUTS, "style": VS_STYLES, "motion": ("moving", "still"),
+           "arrive": ("pop", "slide", "count"), "ending": ("fade", "cut"),
+           "kind": INTRO_BACKGROUNDS + OUTRO_BACKGROUNDS, "sound": ("off", "low", "full"),
+           "track": ("none", "intro", "outro", "file"), "lineup": ("start", "end"), "game_sound": ("duck", "keep")}
 # What a kept file is called: twelve hex digits and one of the endings keep_media allows.
 KEPT_NAME = re.compile(r"[0-9a-f]{12}\.(png|jpe?g|webp|mp4|mov|m4v|mp3|m4a|aac|wav)")
-RANGES = {"zoom": (1.0, 2.0), "x": (0, 100), "y": (0, 100)}     # a picture's settings
+RANGES = {"zoom": (1.0, 2.0), "x": (0, 100), "y": (0, 100),       # a picture's settings
+          "overlap": (0, 15), "volume": (0, 100), "darken": (0, 100), "start": (0.0, math.inf)}
+WHOLE = ("overlap", "volume", "darken")        # these are kept as whole numbers
 COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 
 
@@ -90,6 +142,8 @@ def _clean(raw, template, key: str = ""):
     if key == "texts":
         raw = raw if isinstance(raw, dict) else {}
         return {name: text_line(raw.get(name), default) for name, default in template.items()}
+    if key == "match" and template is None:         # the intro's own match details, once edited
+        return _clean(raw, THUMBNAIL["match"]) if isinstance(raw, dict) else None
     if isinstance(template, dict):
         raw = raw if isinstance(raw, dict) else {}
         return {name: _clean(raw.get(name), default, name) for name, default in template.items()}
@@ -97,16 +151,23 @@ def _clean(raw, template, key: str = ""):
         return raw if isinstance(raw, str) and raw in CHOICES[key] else template
     if isinstance(template, bool):
         return raw if isinstance(raw, bool) else template
+    if key == "length":
+        return raw if not isinstance(raw, bool) and raw in LENGTHS else template
+    if key == "size":
+        return raw if not isinstance(raw, bool) and raw in VS_SIZES else template
     if key in RANGES:
         low, high = RANGES[key]
         number = _number(raw)
-        return template if number is None else min(high, max(low, number))
+        if number is None:
+            return template
+        number = min(high, max(low, number))
+        return int(round(number)) if key in WHOLE else number
     if key == "file":
         return raw if isinstance(raw, str) and KEPT_NAME.fullmatch(raw) else template
-    if key == "frame_t":
+    if key in ("frame_t", "game_t"):
         number = _number(raw)
         return template if number is None or number < 0 else number
-    if template is None or key in ("color", "color2", "ink", "glow_color"):
+    if template is None or key in ("color", "color2", "ink", "glow_color", "fill", "ring"):
         return _color(raw) or template
     if isinstance(template, str):
         return " ".join(raw.split())[:MATCH_LENGTH] if isinstance(raw, str) else template
@@ -116,6 +177,23 @@ def _clean(raw, template, key: str = ""):
 def clean_thumbnail(raw) -> dict:
     """Thumbnail settings as the app keeps them, whatever was handed in."""
     return _clean(raw, THUMBNAIL)
+
+
+def _scene(raw, template: dict, kinds: tuple) -> dict:
+    cleaned = _clean(raw, template)
+    if cleaned["background"]["kind"] not in kinds:
+        cleaned["background"]["kind"] = template["background"]["kind"]
+    return cleaned
+
+
+def clean_intro(raw) -> dict:
+    """Intro settings as the app keeps them, whatever was handed in."""
+    return _scene(raw, INTRO, INTRO_BACKGROUNDS)
+
+
+def clean_outro(raw) -> dict:
+    """Outro settings as the app keeps them, whatever was handed in."""
+    return _scene(raw, OUTRO, OUTRO_BACKGROUNDS)
 
 
 def shade(color: str, amount: float) -> str:
@@ -142,6 +220,8 @@ def look(project: dict, kind: str) -> dict:
     """The settings for a scene with each team's colours filled in: the score
     bug's colour where none was chosen, and a darker shade for a missing second."""
     settings = copy.deepcopy(project[kind])
+    if "match" in settings:
+        settings["match"] = settings["match"] or copy.deepcopy(project["thumbnail"]["match"])
     for side in ("home", "away"):
         team = settings["teams"][side]
         team["color"] = team["color"] or project[side]["color"]
@@ -149,27 +229,54 @@ def look(project: dict, kind: str) -> dict:
     return settings
 
 
+def goal_minutes(marks, segments) -> dict:
+    """The minute of each goal, in order, as the clock of the exported game shows it:
+    time inside a break doesn't count. A goal in a break has no minute and is left out."""
+    from .edit import out_time                      # edit imports this module
+    minutes = {"home": [], "away": []}
+    for m in sorted(marks, key=lambda m: m["t"]):
+        side = {"goal_home": "home", "goal_away": "away"}.get(m["kind"])
+        at = out_time(segments, m["t"]) if side else None
+        if at is not None:
+            minutes[side].append(f"{int(at // 60) + 1}'")
+    return minutes
+
+
 def facts(project: dict, segments) -> dict:
-    """What the templates show that comes from the game: the teams and the match."""
+    """What the templates show that comes from the game: the teams, the match,
+    the score and the minute of each goal."""
+    goals = goal_minutes(project.get("marks", []), segments)
     return {side: {key: project[side][key] for key in ("name", "code", "color")} for side in ("home", "away")} | {
-        "match": dict(project["thumbnail"]["match"])}
+        "match": dict(project["thumbnail"]["match"]),
+        "score": {side: len(goals[side]) for side in ("home", "away")}, "goals": goals}
 
 
 def carry_over(project: dict) -> dict:
-    """What a new edit keeps from this one: the thumbnail's look. This match's
-    details, the away team's colours and crest, and a chosen frame stay behind."""
+    """What a new edit keeps from this one: the thumbnail's, intro's and outro's look.
+    This match's details, the away team's colours and crest, and a chosen frame or
+    clip stay behind."""
     kept = copy.deepcopy(project["thumbnail"])
     kept["match"] = copy.deepcopy(THUMBNAIL["match"])
     kept["teams"]["away"] = copy.deepcopy(THUMBNAIL["teams"]["away"])
     kept["crests"]["away"] = THUMBNAIL["crests"]["away"]
     kept["panel"]["right"] = THUMBNAIL["panel"]["right"]
     kept["panel"]["frame_t"] = THUMBNAIL["panel"]["frame_t"]
-    return {"thumbnail": clean_thumbnail(kept)}
+    intro, outro = copy.deepcopy(project["intro"]), copy.deepcopy(project["outro"])
+    intro["match"] = None
+    intro["teams"]["away"] = copy.deepcopy(INTRO["teams"]["away"])
+    intro["texts"]["teams.away_line"] = copy.deepcopy(INTRO["texts"]["teams.away_line"])
+    outro["teams"]["away"] = copy.deepcopy(OUTRO["teams"]["away"])
+    for scene, fallback in ((intro, "stadium"), (outro, "glow")):
+        scene["background"]["game_t"] = None
+        if scene["background"]["kind"] == "game":
+            scene["background"]["kind"] = fallback
+    return {"thumbnail": clean_thumbnail(kept), "intro": clean_intro(intro), "outro": clean_outro(outro)}
 
 
 def starting(remembered: dict | None, game_date: str) -> dict:
     """The scene settings for a new edit: what was carried over (cleaned), with this game's date."""
     remembered = remembered if isinstance(remembered, dict) else {}
-    start = {"thumbnail": clean_thumbnail(remembered.get("thumbnail"))}
+    start = {"thumbnail": clean_thumbnail(remembered.get("thumbnail")),
+             "intro": clean_intro(remembered.get("intro")), "outro": clean_outro(remembered.get("outro"))}
     start["thumbnail"]["match"]["date"] = match_date(game_date)
     return start
