@@ -6,9 +6,12 @@ import datetime
 import math
 import re
 
-from . import scorebug
+from pathlib import Path
+
+from . import paths, scorebug
 
 FONTS = tuple(scorebug.FONTS)
+BUNDLED = ("stadium.jpg", "stadium-lights.mp4", "default-intro.m4a", "default-outro.m4a")
 PATTERNS = ("lines", "plain", "hoops", "dots", "zigzag", "checks")
 THUMB_DESIGNS = ("floodlights", "colours", "panel")
 SHAPES = ("pill", "soft", "square", "outline")
@@ -152,7 +155,7 @@ def _clean(raw, template, key: str = ""):
     if isinstance(template, bool):
         return raw if isinstance(raw, bool) else template
     if key == "length":
-        return raw if not isinstance(raw, bool) and raw in LENGTHS else template
+        return next((n for n in LENGTHS if not isinstance(raw, bool) and raw == n), template)
     if key == "size":
         return raw if not isinstance(raw, bool) and raw in VS_SIZES else template
     if key in RANGES:
@@ -194,6 +197,13 @@ def clean_intro(raw) -> dict:
 def clean_outro(raw) -> dict:
     """Outro settings as the app keeps them, whatever was handed in."""
     return _scene(raw, OUTRO, OUTRO_BACKGROUNDS)
+
+
+def bundled(name: str) -> Path:
+    """A picture or song the app ships with, in gui/web/media. Only the names in BUNDLED."""
+    if name not in BUNDLED:
+        raise ValueError(f"No bundled file called {name!r}.")
+    return paths.resource_dir() / "gui" / "web" / "media" / name
 
 
 def shade(color: str, amount: float) -> str:

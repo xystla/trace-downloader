@@ -1,4 +1,10 @@
-from trace_grabber import scenes, edit
+import re
+import subprocess
+
+import pytest
+
+from trace_grabber import scenes, edit, export, paths
+from trace_grabber.tools import ffmpeg_path, subprocess_flags
 
 
 def test_nothing_handed_in_gives_the_default_thumbnail():
@@ -167,3 +173,33 @@ def test_the_intro_and_outro_carry_over_without_this_matchs_parts():
     assert kept["intro"]["background"]["kind"] == "stadium" and kept["intro"]["background"]["game_t"] is None
     assert kept["outro"]["on"] and kept["outro"]["teams"]["away"]["color"] is None
     assert kept["outro"]["background"]["kind"] == "glow" and kept["outro"]["background"]["game_t"] is None
+
+
+def _song_seconds(path) -> float:
+    """A song's length from ffmpeg's report: export.video_info needs a picture, so it can't read an audio file."""
+    said = subprocess.run([ffmpeg_path(), "-hide_banner", "-i", str(path)], capture_output=True, text=True,
+                          **subprocess_flags()).stderr
+    hours, minutes, seconds = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", said).groups()
+    return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+
+
+def test_the_bundled_media_is_there_and_the_right_shape():
+    video = export.video_info(scenes.bundled("stadium-lights.mp4"))
+    assert (video["width"], video["height"], video["audio"]) == (1920, 1080, True)
+    assert video["duration"] == pytest.approx(18.5, abs=0.2)
+    assert _song_seconds(scenes.bundled("default-intro.m4a")) == pytest.approx(91, abs=1)
+    assert _song_seconds(scenes.bundled("default-outro.m4a")) == pytest.approx(134.7, abs=1)
+    assert scenes.bundled("stadium.jpg").is_file()
+
+
+def test_bundled_only_gives_the_four_named_media_files():
+    assert scenes.bundled("default-outro.m4a") == paths.resource_dir() / "gui/web/media/default-outro.m4a"
+    for name in ("../scenes.py", "other.mp4", "default-intro.wav", ""):
+        with pytest.raises(ValueError):
+            scenes.bundled(name)
+
+
+def test_a_length_of_eight_is_kept_as_the_whole_number_eight():
+    length = scenes.clean_intro({"length": 8.0})["length"]
+    assert length == 8 and type(length) is int
+    assert type(scenes.clean_outro({"length": 4.0})["length"]) is int
