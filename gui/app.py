@@ -574,6 +574,13 @@ class Api:
             return {"ok": False, "error": error}
         return {"ok": True, "assets": scene_render.as_urls(files, self._url)}
 
+    def edit_frame(self, game_id, t):
+        """Keep the picture at recording time `t` seconds, for the Match panel thumbnail's right side."""
+        if isinstance(t, bool) or not isinstance(t, (int, float)) or not 0 <= t < float("inf"):
+            return {"ok": False, "error": "That moment isn't in the video."}
+        path, error = self._for_game(game_id, lambda g: self._w().edit_frame(g.id, g.date, g.opponent, t))
+        return {"ok": False, "error": error} if error else {"ok": True, "url": self._url(path)}
+
     def save_thumbnail(self, game_id):
         """Start saving the game's thumbnail beside its edited video. The result
         (path and url, or error) arrives as the 'thumbnail_done' event."""

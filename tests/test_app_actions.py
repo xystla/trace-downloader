@@ -1425,6 +1425,21 @@ def test_only_one_thumbnail_is_saved_at_a_time(editor):
     assert editor.save_thumbnail("nope") == {"ok": False, "error": "game not found"}
 
 
+def test_a_frame_from_the_game_is_kept_and_given_as_an_address(editor):
+    asked = []
+    editor._worker.edit_frame = lambda game_id, date, opponent, t: asked.append((game_id, t)) or Path("/v/g/Edit/frame.jpg")
+    assert editor.edit_frame("t-1", 754.5) == {"ok": True, "url": "http://127.0.0.1:1/tok/frame.jpg"}
+    assert asked == [("t-1", 754.5)]
+
+    def outside(*a):
+        raise RuntimeError("That moment isn't in the video.")
+    editor._worker.edit_frame = outside
+    assert editor.edit_frame("t-1", 99999) == {"ok": False, "error": "That moment isn't in the video."}
+    assert editor.edit_frame("t-1", "soon") == {"ok": False, "error": "That moment isn't in the video."}
+    assert editor.edit_frame("nope", 1.0) == {"ok": False, "error": "game not found"}
+    assert asked == [("t-1", 754.5)]
+
+
 def test_a_scenes_pictures_are_given_as_addresses(editor):
     editor._worker.scene_files = lambda *a: {"crests": {"home": Path("/x/c.png"), "away": None}, "picture": None}
     assert editor.scene_assets("t-1", {}, "thumbnail") == {

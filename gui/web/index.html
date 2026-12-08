@@ -10,6 +10,7 @@
     } catch (e) { /* follow the computer */ }
   </script>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="scenes/scenes.css">
 </head>
 <body>
   <div id="splash" class="splash" role="status" aria-label="Starting TraceDown">
@@ -241,6 +242,7 @@
           <div id="edFrame" class="player-frame is-paused" tabindex="0">
             <video id="edVideo" preload="metadata" playsinline></video>
             <div id="edBug" class="ed-bug" hidden><img alt=""><span></span><span></span><span></span><span></span><span></span></div>
+            <div id="edScene" class="ed-scene" hidden></div>
           </div>
           <div id="edButtons" class="ed-buttons"></div>
           <div class="ed-nowrow">
@@ -307,6 +309,103 @@
                 <label class="switch ed-animate"><span>Shadow under crests<small>A slight drop shadow, to lift a crest off the bug and the picture.</small></span><input type="checkbox" id="edCrestShadow"></label>
               </details>
               <div class="ed-fold-foot"><button type="button" id="edBugReset" class="ed-reset" title="Put every score bug setting back to how it starts. Teams and crests are kept.">Reset</button></div>
+            </details>
+          </div>
+          <div class="card ed-card">
+            <details class="ed-fold ed-fold-card sc-fold" data-fold="thumbnail" data-scene="thumbnail"><summary>Thumbnail</summary>
+              <div class="sc-designs" role="group" aria-label="The thumbnail's design">
+                <button type="button" data-value="floodlights"><i class="sc-mini sc-mini-floodlights"></i>Floodlights</button>
+                <button type="button" data-value="colours"><i class="sc-mini sc-mini-colours"></i>Team colours</button>
+                <button type="button" data-value="panel"><i class="sc-mini sc-mini-panel"></i>Match panel</button>
+              </div>
+              <div class="seg-toggle sc-tabs" role="tablist">
+                <button type="button" data-tab="match">Match</button>
+                <button type="button" data-tab="teams">Teams</button>
+                <button type="button" data-tab="text">Text</button>
+                <button type="button" data-tab="back">Background</button>
+              </div>
+              <div class="sc-pane" data-tab="match">
+                <label class="sc-field"><span>Title</span><input type="text" maxlength="40" data-set="match.title" placeholder="Week 9, Cup final…"></label>
+                <div class="sc-row3">
+                  <label class="sc-field"><span>Date</span><input type="text" maxlength="40" data-set="match.date"></label>
+                  <label class="sc-field"><span>Kickoff</span><input type="text" maxlength="40" data-set="match.kickoff" placeholder="10:30 AM"></label>
+                  <label class="sc-field"><span>Ground</span><input type="text" maxlength="40" data-set="match.ground"></label>
+                </div>
+                <p class="caption">Shared by all three designs. Leave a box empty to leave it off.</p>
+              </div>
+              <div class="sc-pane" data-tab="teams">
+                <p class="sc-head">Crests <small>Start as the score bug's. A change here is only for the thumbnail.</small></p>
+                <div class="sc-crest" data-side="home"><i class="sc-crest-pic"></i><span class="sc-name"></span>
+                  <button type="button" data-crest="pick">Change…</button><button type="button" data-crest="clear">Reset</button></div>
+                <div class="sc-crest" data-side="away"><i class="sc-crest-pic"></i><span class="sc-name"></span>
+                  <button type="button" data-crest="pick">Change…</button><button type="button" data-crest="clear">Reset</button></div>
+                <div data-only="colours">
+                  <p class="sc-head">Colours <small>Start as the score bug's.</small></p>
+                  <div class="sc-team" data-side="home"><span class="sc-name"></span>
+                    <input type="color" data-set="teams.home.color" aria-label="Your team's colour on the thumbnail">
+                    <input type="color" data-set="teams.home.color2" data-when="gradient" aria-label="The colour your team's side fades to">
+                    <button type="button" data-unset="teams.home" title="Use the score bug's colour.">Reset</button></div>
+                  <div class="sc-team" data-side="away"><span class="sc-name"></span>
+                    <input type="color" data-set="teams.away.color" aria-label="The opponent's colour on the thumbnail">
+                    <input type="color" data-set="teams.away.color2" data-when="gradient" aria-label="The colour the opponent's side fades to">
+                    <button type="button" data-unset="teams.away" title="Use the score bug's colour.">Reset</button></div>
+                  <label class="switch sc-switch"><span>Gradient<small>Each side fades into a second colour.</small></span><input type="checkbox" data-set="gradient"></label>
+                </div>
+              </div>
+              <div class="sc-pane" data-tab="text">
+                <div class="sc-texts"></div>
+                <div data-only="floodlights">
+                  <label class="switch sc-switch"><span>Title glow</span><input type="checkbox" data-set="floodlights.glow"></label>
+                  <label class="ed-look" data-when="floodlights.glow"><span>Glow colour</span><input type="color" data-set="floodlights.glow_color" aria-label="The colour of the glow around the title"></label>
+                  <p class="sc-head">Info bubbles</p>
+                  <label class="ed-look"><span>Font</span><select data-set="bubbles.font" data-fonts aria-label="The bubbles' font"></select></label>
+                  <div class="ed-look sc-pair"><span>Colours</span>
+                    <label class="sc-swatch"><input type="color" data-set="bubbles.color" aria-label="The bubbles' colour">Bubble</label>
+                    <label class="sc-swatch"><input type="color" data-set="bubbles.ink" aria-label="The bubbles' text colour">Text</label></div>
+                  <label class="ed-look"><span>Shape</span><select data-set="bubbles.shape" aria-label="The bubbles' shape">
+                    <option value="pill">Pill</option><option value="soft">Rounded</option><option value="square">Square</option><option value="outline">Outline</option></select></label>
+                  <label class="switch sc-switch"><span>Dots<small>A dot before each detail.</small></span><input type="checkbox" data-set="bubbles.dots"></label>
+                  <div class="ed-look sc-shows"><span>Show</span>
+                    <label><input type="checkbox" data-set="bubbles.show.date">Date</label>
+                    <label><input type="checkbox" data-set="bubbles.show.kickoff">Kickoff</label>
+                    <label><input type="checkbox" data-set="bubbles.show.ground">Ground</label></div>
+                </div>
+              </div>
+              <div class="sc-pane" data-tab="back">
+                <div data-only="floodlights">
+                  <div class="seg-toggle sc-choice" data-set="floodlights.background">
+                    <button type="button" data-value="picture">Picture</button><button type="button" data-value="drawn">Drawn glow</button></div>
+                  <div data-when="floodlights.background=picture" data-picture="floodlights"></div>
+                </div>
+                <div data-only="colours">
+                  <p class="sc-head">Centre panel</p>
+                  <div class="seg-toggle sc-choice" data-set="colours.centre">
+                    <button type="button" data-value="black">Plain black</button><button type="button" data-value="picture">Picture</button></div>
+                  <div data-when="colours.centre=picture" data-picture="colours"></div>
+                  <label class="ed-look"><span>Pattern</span><select data-set="pattern" data-patterns aria-label="The pattern over the team colours"></select></label>
+                </div>
+                <div data-only="panel">
+                  <p class="sc-head">Right side</p>
+                  <div class="seg-toggle sc-choice" data-set="panel.right">
+                    <button type="button" data-value="picture">Picture</button><button type="button" data-value="frame">Frame from the game</button></div>
+                  <div data-when="panel.right=frame" class="sc-frame">
+                    <button type="button" id="scFrame">Use the frame at the playhead</button>
+                    <p class="caption" id="scFrameNote"></p>
+                  </div>
+                  <div data-picture="panel"></div>
+                  <p class="sc-head">Panel</p>
+                  <div class="ed-look sc-pair"><span>Colour</span>
+                    <input type="color" data-set="panel.color" aria-label="The panel's colour">
+                    <input type="color" data-set="panel.color2" data-when="panel.gradient" aria-label="The colour the panel fades to"></div>
+                  <label class="switch sc-switch"><span>Gradient<small>The panel fades into a second colour.</small></span><input type="checkbox" data-set="panel.gradient"></label>
+                  <label class="ed-look"><span>Pattern</span><select data-set="panel.pattern" data-patterns aria-label="The panel's pattern"></select></label>
+                </div>
+              </div>
+              <p class="caption sc-note" id="scNote" hidden></p>
+              <div class="sc-foot">
+                <button type="button" id="scSave" class="sc-save" title="Save the thumbnail as a picture beside the edited game, in its Edited folder.">Save thumbnail…</button>
+                <button type="button" id="scReset" class="ed-reset" title="Put every thumbnail setting back to how it starts. The match details are kept.">Reset</button>
+              </div>
             </details>
           </div>
           <div class="card ed-card">
@@ -463,5 +562,7 @@
     <menu><button id="shortcutsClose">Got it</button></menu>
   </dialog>
   <script src="app.js"></script>
+  <script src="scenes/scenes.js"></script>
+  <script src="editor-scenes.js"></script>
 </body>
 </html>

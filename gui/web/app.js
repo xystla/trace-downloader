@@ -2217,6 +2217,7 @@ window.onPy = (event, p) => {
   // A background check found the login has lapsed: ask afresh, which brings up the Reconnect banner.
   if (event === "login_changed") { refresh(); return; }
   if (event === "export_progress" || event === "export_done") { edExportEvent(event, p); return; }
+  if (event === "thumbnail_done") { if (window.edScenes) edScenes.thumbnailDone(p); return; }
   if (event === "auto_finished") {
     // What an automatic download did with a game stays under "Finished", like a download asked for by hand.
     jobs.push({ key: `auto:${p.id}:${jobs.length}`, id: p.id, kind: "Automatic download", auto: true,
@@ -3207,6 +3208,7 @@ function edRender() {
   el("edAnimate").checked = ed.project.bug.animate;
   for (const [id, field] of ED_SWITCHES) el(id).checked = ed.project.bug[field];
   for (const [id, field] of ED_SLIDERS) if (document.activeElement !== el(id)) el(id).value = ed.project.bug[field];
+  if (window.edScenes) edScenes.render(ed.project);           // the thumbnail's fold and preview (editor-scenes.js)
   edParts.forEach((draw) => draw());
 }
 
@@ -3239,6 +3241,7 @@ document.querySelectorAll(".ed-fold").forEach((fold) => {
   try { const kept = localStorage.getItem(key); if (kept) fold.open = kept === "open"; } catch (e) { /* as it starts */ }
   fold.addEventListener("toggle", () => {
     try { localStorage.setItem(key, fold.open ? "open" : "closed"); } catch (e) { /* not kept */ }
+    if (window.edScenes) edScenes.opened(fold);              // an open Thumbnail fold shows its scene over the video
   });
 });
 
