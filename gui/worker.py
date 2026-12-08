@@ -432,7 +432,11 @@ class Worker:
         cache = self._lengths
         out = []
         for f in files:
-            stat = Path(f).stat()
+            try:
+                stat = Path(f).stat()
+            except OSError:
+                out.append(export.video_info(f)["duration"])     # gone since it was listed: its own message
+                continue
             key = (str(f), stat.st_mtime_ns, stat.st_size)
             if key not in cache:
                 cache[key] = export.video_info(f)["duration"]
