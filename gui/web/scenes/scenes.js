@@ -400,6 +400,12 @@
     if (Math.abs(video.currentTime - want) > (video.paused ? 0.001 : 0.25)) video.currentTime = want;
   }
 
+  // The thumbnail's picture as the thumbnail frames it (zoom and focal point), or the
+  // Floodlights framing when the look doesn't say.
+  function thumbFraming(bg) {
+    return bg.thumb_picture || {zoom: 1.25, x: 50, y: 20};
+  }
+
   function dim(amount) {
     const e = h("div", "td-full");
     e.style.background = "rgba(0,0,0," + amount + ")";
@@ -435,20 +441,17 @@
         const badge = crest(scene, side, assets.crests[side], team.color, facts[side].code);
         [drift, sweep, words[0], badge, words[1]].forEach(k => band.appendChild(k));
         root.appendChild(band);
-        return {band: band, drift: drift, sweep: sweep, words: words, crest: badge};
+        return {band: band, drift: drift, sweep: sweep, crest: badge};
       });
       const moving = teams.motion === "moving";
-      // The home band slides in first and the away band a quarter second later; each
-      // crest pops once its band is in, then the name and line fade up.
+      // The home band slides in first, with its name and line, and the away band a
+      // quarter second later; each crest pops once its band is in.
       scene.draw = t => bands.forEach((b, i) => {
         const late = i * 0.25, from = i ? 1 : -1;
         b.band.style.transform = "translateX(" + from * 100 * (1 - step(t, late, 0.7, SLIDE)) + "%)";
         const pop = step(t, 0.6 + late, 0.6, POP);
         b.crest.style.opacity = upTo1(pop);
         b.crest.style.transform = "scale(" + mix(0.6, 1, pop) + ")";
-        const shown = step(t, 1.0 + late, 0.5);
-        b.words[0].style.opacity = 0.92 * shown;
-        b.words[1].style.opacity = 0.8 * shown;
         const drift = moving ? cycle(t, 4) : 0;
         b.drift.style.transform = "translateX(" + (i && moving ? -DRIFT * (1 - drift) : -DRIFT * drift) + "px)";
         const sweep = t - i * 0.6;
@@ -465,7 +468,9 @@
       const root = h("div", "td-scene td-intro td-vsscene");
       let back = null;
       if (drawsBackground(scene, bg.kind)) {
-        back = h("div", "td-back", [bg.kind === "drawn" ? h("div", "td-full td-drawn") : still(assets.background)]);
+        const pic = bg.kind === "drawn" ? h("div", "td-full td-drawn") : still(assets.background);
+        if (bg.kind === "thumb") place(pic, thumbFraming(bg));
+        back = h("div", "td-back", [pic]);
         const bright = (bg.soft ? 0.85 : 0.8) * (1 - bg.darken / 100);
         soften(back, (bg.soft ? "blur(8.64px) " : "") + "brightness(" + bright + ")");
         root.appendChild(back);
@@ -480,9 +485,12 @@
       row.dataset.text = "vs.bubbles";
       if (!texts["vs.bubbles"].on) row.style.visibility = "hidden";
       [home, vs, away, title, row].forEach(k => root.appendChild(k));
-      const length = look.length;
+      // The background pushes in slowly: from 1.25 at 50% 20% (as the mockup), or for the
+      // thumbnail's picture from its own framing, toward its own focal point.
+      const length = look.length, framing = thumbFraming(bg), push = bg.kind === "thumb" ? 1 : 1.25;
+      if (back) back.style.transformOrigin = bg.kind === "thumb" ? framing.x + "% " + framing.y + "%" : "50% 20%";
       scene.draw = t => {
-        if (back) back.style.transform = "scale(" + mix(1.25, 1.4, upTo1(t / length)) + ")";
+        if (back) back.style.transform = "scale(" + push * mix(1, 1.12, upTo1(t / length)) + ")";
         const track = step(t, 0.2, 1, EASE_OUT);
         title.style.opacity = track;
         title.style.letterSpacing = mix(0.3, 0.04, track) + "em";
@@ -548,7 +556,7 @@
       back.style.background = paint;
     } else {
       const img = still(assets.background);
-      if (bg.kind === "thumb") img.className += " td-thumb-pic";
+      if (bg.kind === "thumb") place(img, thumbFraming(bg));
       back.appendChild(img);
     }
     if (bg.soft) soften(back, "blur(8.64px)");

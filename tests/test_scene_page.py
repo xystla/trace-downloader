@@ -363,3 +363,27 @@ def test_scene_words_that_fit_keep_their_full_size(page, kind, which, sizes):
         if (!(e.dataset.text in d)) d[e.dataset.text] = parseFloat(e.style.fontSize) }); return d })()""")
     for key, size in sizes.items():
         assert drawn[key] == pytest.approx(size), key
+
+
+def test_each_team_rides_in_with_its_name_and_line(page):
+    look, facts = scene_settings("intro", "teams")
+    show_scene(page, "intro", look, facts, t=0.3)                  # the bands are part way in
+    rows = page.evaluate("""['home', 'away'].map(side => {
+        const band = document.querySelector('.td-band-' + side).getBoundingClientRect();
+        return ['name', 'line'].map(k => { const e = document.querySelector('[data-text="teams.' + side + '_' + k + '"]');
+            return [e.getBoundingClientRect().left - band.left, getComputedStyle(e).opacity] }) })""")
+    assert [[round(left, 1), opacity] for left, opacity in rows[0]] == [[115.2, "0.92"], [1164.8, "0.8"]]
+    assert [[round(left, 1), opacity] for left, opacity in rows[1]] == [[115.2, "0.92"], [1164.8, "0.8"]]
+    assert page.evaluate("document.querySelector('.td-band-home').getBoundingClientRect().left") < -100
+
+
+@pytest.mark.parametrize("kind, which", [("intro", "vs"), ("outro", "classic")])
+def test_the_thumbnails_picture_behind_keeps_the_thumbnails_framing(page, kind, which):
+    look, facts = scene_settings(kind, which)
+    look["background"]["kind"] = "thumb"
+    pictures = []
+    for framing in ({"zoom": 1.0, "x": 50, "y": 50}, {"zoom": 2.0, "x": 0, "y": 100}):
+        look["background"]["thumb_picture"].update(framing)
+        show_scene(page, kind, look, facts, t=LENGTH / 2)
+        pictures.append(page.screenshot())
+    assert pictures[0] != pictures[1]

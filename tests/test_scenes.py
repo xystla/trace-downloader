@@ -191,3 +191,13 @@ def test_a_length_of_eight_is_kept_as_the_whole_number_eight():
     length = scenes.clean_intro({"length": 8.0})["length"]
     assert length == 8 and type(length) is int
     assert type(scenes.clean_outro({"length": 4.0})["length"]) is int
+
+
+@pytest.mark.parametrize("design", ["floodlights", "colours", "panel"])
+def test_the_thumbnails_picture_behind_an_intro_or_outro_keeps_its_framing(design):
+    p = edit.clean({"thumbnail": {"design": design, design: {"picture": {"zoom": 1.6, "x": 30, "y": 70}}}})
+    for kind in ("intro", "outro"):
+        framing = scenes.look(p, kind)["background"]["thumb_picture"]
+        assert (framing["zoom"], framing["x"], framing["y"]) == (1.6, 30, 70)
+    assert "thumb_picture" not in scenes.look(p, "thumbnail").get("background", {})
+    assert "thumb_picture" not in p["intro"]["background"]          # worked out for the look, never kept

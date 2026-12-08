@@ -81,7 +81,6 @@
 
 /* What goes behind an intro or outro: reaches past the edges so soft focus has no rim. */
 .td-back{position:absolute;left:-57.6px;top:-57.6px;right:-57.6px;bottom:-57.6px;overflow:hidden;-webkit-transform-origin:50% 20%;transform-origin:50% 20%}
-.td-thumb-pic{-webkit-transform:scale(1.25);transform:scale(1.25);-webkit-transform-origin:50% 20%;transform-origin:50% 20%}
 /* A pattern wider than the frame so it can drift. */
 .td-drift{position:absolute;top:0;bottom:0;left:-576px;right:-576px}
 
@@ -91,8 +90,8 @@
 .td-band-away{top:540px}
 .td-sweep{position:absolute;top:0;bottom:0;left:-864px;width:864px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent)}
 .td-band-name,.td-band-line{position:absolute;top:50%;margin-top:-.5em;width:640px;line-height:1}
-.td-band-name{left:115.2px}
-.td-band-line{right:115.2px;text-align:right}
+.td-band-name{left:115.2px;opacity:.92}
+.td-band-line{right:115.2px;text-align:right;opacity:.8}
 .td-teams .td-crest{left:806.4px;top:87.6px;width:307.2px;height:364.8px;
   -webkit-filter:drop-shadow(0 19.2px 38.4px rgba(0,0,0,.5));filter:drop-shadow(0 19.2px 38.4px rgba(0,0,0,.5))}
 

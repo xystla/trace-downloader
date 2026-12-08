@@ -236,6 +236,10 @@ def look(project: dict, kind: str) -> dict:
         team = settings["teams"][side]
         team["color"] = team["color"] or project[side]["color"]
         team["color2"] = team["color2"] or shade(team["color"], SHADE)
+    if kind in ("intro", "outro"):
+        # "The thumbnail's picture" behind it is framed as the thumbnail's design frames it.
+        thumb = project["thumbnail"]
+        settings["background"]["thumb_picture"] = copy.deepcopy(thumb[thumb["design"]]["picture"])
     return settings
 
 
