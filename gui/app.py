@@ -23,7 +23,7 @@ from gui.media import MediaServer
 from gui.tray import Tray
 from gui.worker import Worker
 from gui.viewmodel import games_view, connection_state, score_view, tray_status
-from trace_grabber import analytics, autodl, edit, highlights, paths, platform_tasks, scorebug, space, updates
+from trace_grabber import analytics, autodl, edit, highlights, paths, platform_tasks, scene_render, scorebug, space, updates
 from trace_grabber.config import load_config
 from trace_grabber.naming import custom_stem
 from trace_grabber.progress import Rate
@@ -64,6 +64,7 @@ class Api:
         self._last_check = None          # (when, games saved) of the last automatic check
         self._expired = False            # a background check found the Trace login had lapsed
         self._tray_shown = ("", False)   # what the tray menu last drew: (status line, expired)
+        self._saving_thumbnail = False
         self._exporting = None           # id of the game being exported, if any
         self._export_proc = None         # its ffmpeg, so Stop can end it
         self._export_stopped = False
@@ -561,6 +562,38 @@ class Api:
             finally:
                 self._exporting = self._export_proc = None
                 self._emit("export_done", done)
+
+        self._start(work)
+        return {"ok": True}
+
+    def scene_assets(self, game_id, project, kind):
+        """The pictures of a scene as addresses the page can draw from, for its preview."""
+        files, error = self._for_game(
+            game_id, lambda g: self._w().scene_files(g.id, g.date, g.opponent, project, kind))
+        if error:
+            return {"ok": False, "error": error}
+        return {"ok": True, "assets": scene_render.as_urls(files, self._url)}
+
+    def save_thumbnail(self, game_id):
+        """Start saving the game's thumbnail beside its edited video. The result
+        (path and url, or error) arrives as the 'thumbnail_done' event."""
+        g = self._game_cache.get(game_id)
+        if not g:
+            return {"ok": False, "error": "game not found"}
+        if self._saving_thumbnail:
+            return {"ok": False, "error": "A thumbnail is already being saved."}
+        self._saving_thumbnail = True
+
+        def work():
+            done = {"id": game_id, "ok": False}
+            try:
+                path = self._w().save_thumbnail(g.id, g.date, g.opponent)
+                done.update(ok=True, path=path, url=self._url(path))
+            except Exception as e:
+                done["error"] = str(e)
+            finally:
+                self._saving_thumbnail = False
+                self._emit("thumbnail_done", done)
 
         self._start(work)
         return {"ok": True}

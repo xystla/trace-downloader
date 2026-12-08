@@ -1,3 +1,4 @@
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -1402,3 +1403,29 @@ def test_a_scene_crest_is_picked_and_cleared_for_a_side(editor):
     assert editor.clear_scene_crest("t-1", "home") == {"ok": True} and given[-1] == ("t-1", "home", None)
     _picker(editor, None)
     assert editor.pick_scene_crest("t-1", "home") == {"ok": False} and len(given) == 2
+
+
+def test_a_thumbnail_is_saved_on_a_thread_and_reported_when_done(editor):
+    editor._worker.save_thumbnail = lambda game_id, date, opponent: "/v/g/Edited/g thumbnail.jpg"
+    assert editor.save_thumbnail("t-1") == {"ok": True}
+    assert _events(editor, "thumbnail_done") == [
+        {"id": "t-1", "ok": True, "path": "/v/g/Edited/g thumbnail.jpg", "url": "http://127.0.0.1:1/tok/g thumbnail.jpg"}]
+    def fail(*a):
+        raise RuntimeError("There is no edit for this game yet.")
+    editor._worker.save_thumbnail = fail
+    editor.save_thumbnail("t-1")                                          # and another can be saved afterwards
+    assert _events(editor, "thumbnail_done")[-1] == {"id": "t-1", "ok": False, "error": "There is no edit for this game yet."}
+
+
+def test_only_one_thumbnail_is_saved_at_a_time(editor):
+    started = []
+    editor._start = started.append
+    assert editor.save_thumbnail("t-1") == {"ok": True}
+    assert editor.save_thumbnail("t-1") == {"ok": False, "error": "A thumbnail is already being saved."}
+    assert editor.save_thumbnail("nope") == {"ok": False, "error": "game not found"}
+
+
+def test_a_scenes_pictures_are_given_as_addresses(editor):
+    editor._worker.scene_files = lambda *a: {"crests": {"home": Path("/x/c.png"), "away": None}, "picture": None}
+    assert editor.scene_assets("t-1", {}, "thumbnail") == {
+        "ok": True, "assets": {"crests": {"home": "http://127.0.0.1:1/tok/c.png", "away": None}, "picture": None}}

@@ -18,7 +18,7 @@ from trace_grabber import analytics_sync
 from trace_grabber import bookmarks as bookmark_store
 from trace_grabber import analytics, edit, export, found, highlights, library, pieces, radar, recaps, scenes, segments, space, suggest, whistle
 from trace_grabber.analytics_sync import AnalyticsResult
-from trace_grabber import paths, platform_tasks
+from trace_grabber import paths, platform_tasks, scene_render
 from trace_grabber.platform_tasks import keep_awake
 from trace_grabber import tools
 from trace_grabber.session import (is_logged_in, login_status, api_logged_in,
@@ -496,6 +496,49 @@ class Worker:
         self._remember_team(kept["home"], kept["bug"], scenes.carry_over(kept))
         return kept
 
+    @staticmethod
+    def _game_name(files):
+        """The game's name as its files are called, without a half's ending."""
+        return re.sub(r"_half\d(-\d+)?$", "", Path(files[0]).stem)
+
+    def scene_files(self, game_id, date, opponent, project, kind):
+        """The pictures a scene is drawn with, as files (None where there is none and the
+        page uses its own): {"crests": {"home", "away"}, "picture", "centre", "panel"}."""
+        root = self._folders(game_id, date, opponent).root
+        settings = project[kind]
+
+        def crest(side):
+            for own, which in ((settings.get("crests", {}).get(side), "thumb-" + side), (project["crests"].get(side), side)):
+                if own:
+                    path = edit.crest_path(root, which)
+                    if path.is_file():
+                        return path
+            return None
+        files = {"crests": {side: crest(side) for side in ("home", "away")}, "picture": None, "centre": None, "panel": None}
+        if kind == "thumbnail":
+            files["picture"] = self.media_path(settings["floodlights"]["picture"]["file"])
+            files["centre"] = self.media_path(settings["colours"]["picture"]["file"])
+            panel = settings["panel"]
+            if panel["right"] == "frame":
+                frame = root / edit.FOLDER / "frame.jpg"
+                files["panel"] = frame if frame.is_file() else None
+            else:
+                files["panel"] = self.media_path(panel["picture"]["file"])
+        return files
+
+    def save_thumbnail(self, game_id, date, opponent):
+        """Draw the saved edit's thumbnail and keep it in the game's Edited folder; returns the path."""
+        files = self._edit_files(game_id, date, opponent)
+        folders = self._folders(game_id, date, opponent)
+        project = edit.load(folders.root)
+        if project is None:
+            raise RuntimeError("There is no edit for this game yet.")
+        segments = edit.outline(project["marks"])[0]
+        dest = folders.edited / f"{self._game_name(files)} thumbnail.jpg"
+        scene_render.save_thumbnail(scenes.look(project, "thumbnail"), scenes.facts(project, segments),
+                                    self.scene_files(game_id, date, opponent, project, "thumbnail"), dest)
+        return str(dest)
+
     def export_edit(self, game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True):
         """Export the game's saved edit into its Edited folder; returns the file.
         Without `sound` the export has no audio.
@@ -508,8 +551,7 @@ class Worker:
         # The export is written beside the original and can be bigger than it: at
         # the best quality a real game came out nearly twice its source's size.
         space.check(folders.root, 2 * sum(Path(f).stat().st_size for f in files) + space.MARGIN)
-        name = re.sub(r"_half\d(-\d+)?$", "", Path(files[0]).stem)
-        dest = folders.edited / f"{name} (edited).mp4"
+        dest = folders.edited / f"{self._game_name(files)} (edited).mp4"
         export.export(project, files, dest, quality, on_progress, on_proc,
                       crests=edit.crest_images(folders.root, project["crests"]), sound=sound)
         return str(dest)

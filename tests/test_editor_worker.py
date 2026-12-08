@@ -348,3 +348,46 @@ def test_a_frame_from_the_second_half_is_read_from_the_second_file(ed, monkeypat
     assert command[command.index("-ss") + 1] == "100.000"
     assert any("_half2" in part for part in command)
     assert not list((ed.game_root / "Edit").glob("*.part*"))
+
+
+def test_the_thumbnail_is_named_after_the_game_in_its_edited_folder(ed, monkeypatch):
+    _video(ed, "2026-09-22_vs-rivals_half1.mp4", "2026-09-22_vs-rivals_half2.mp4")
+    ed.edit_save(*ed.args, ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"])
+    seen = []
+    monkeypatch.setattr(ed.module.scene_render, "save_thumbnail",
+                        lambda look, facts, assets, dest: seen.append((look["design"], facts["home"]["name"], dest)) or dest)
+    path = ed.save_thumbnail(*ed.args)
+    assert path == str(ed.game_root / "Edited" / "2026-09-22_vs-rivals thumbnail.jpg")
+    assert seen[0][0] == "floodlights" and seen[0][1] == "Tiger Sharks"
+
+
+def test_the_thumbnail_uses_its_own_crest_over_the_score_bugs(ed, tmp_path):
+    _video(ed, "2026-09-22_vs-rivals.mp4")
+    project = ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]
+    ed.edit_crest(*ed.args, "home", _picture(tmp_path / "bug.png"))
+    ed.edit_crest(*ed.args, "away", _picture(tmp_path / "bug2.png"))
+    ed.edit_scene_crest(*ed.args, "home", _picture(tmp_path / "own.png"))
+    project["crests"].update(home=True, away=True)
+    project["thumbnail"]["crests"] = {"home": True, "away": False}
+    crests = ed.scene_files(*ed.args, project, "thumbnail")["crests"]
+    assert crests["home"] == ed.game_root / "Edit" / "crest-thumb-home.png"
+    assert crests["away"] == ed.game_root / "Edit" / "crest-away.png"
+    project["crests"].update(home=False, away=False)
+    project["thumbnail"]["crests"] = {"home": False, "away": False}
+    assert ed.scene_files(*ed.args, project, "thumbnail")["crests"] == {"home": None, "away": None}
+
+
+def test_a_kept_picture_that_has_gone_falls_back_to_the_stadium(ed, tmp_path):
+    _video(ed, "2026-09-22_vs-rivals.mp4")
+    project = ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]
+    kept = ed.keep_media(_picture(tmp_path / "pic.png"), "picture")
+    project["thumbnail"]["floodlights"]["picture"]["file"] = kept
+    assert ed.scene_files(*ed.args, project, "thumbnail")["picture"] == ed.data / "edit_media" / kept
+    (ed.data / "edit_media" / kept).unlink()
+    assert ed.scene_files(*ed.args, project, "thumbnail")["picture"] is None
+    # The game's own frame is the panel's right side when asked for, once it has been grabbed.
+    project["thumbnail"]["panel"]["right"] = "frame"
+    assert ed.scene_files(*ed.args, project, "thumbnail")["panel"] is None
+    (ed.game_root / "Edit").mkdir(parents=True, exist_ok=True)
+    (ed.game_root / "Edit" / "frame.jpg").write_bytes(b"jpeg")
+    assert ed.scene_files(*ed.args, project, "thumbnail")["panel"] == ed.game_root / "Edit" / "frame.jpg"
