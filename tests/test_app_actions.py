@@ -1198,7 +1198,7 @@ def _events(api, name):
 
 
 def test_an_export_reports_progress_and_then_the_finished_file(editor):
-    def export_edit(game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True):
+    def export_edit(game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True, on_note=None, cancelled=None):
         editor.asked.append(("export", game_id, quality))
         on_progress(25, 300.0)
         on_progress(50, 600.0)
@@ -1224,7 +1224,7 @@ def test_only_one_export_runs_at_a_time(editor):
 
 def test_stopping_an_export_ends_it_and_says_nothing_was_exported(editor):
     stopped = []
-    def export_edit(game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True):
+    def export_edit(game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True, on_note=None, cancelled=None):
         on_proc(SimpleNamespace(terminate=lambda: stopped.append("terminated")))
         editor.export_stop()
         raise RuntimeError("The export didn't finish.")
@@ -1256,7 +1256,7 @@ def test_the_edited_game_can_be_played_in_the_app(editor):
 def test_stop_pressed_before_the_export_has_properly_started_still_stops_it(editor):
     # Reading the video's facts and drawing the plates comes first; ffmpeg starts a moment later.
     ended = []
-    def export_edit(game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True):
+    def export_edit(game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True, on_note=None, cancelled=None):
         editor.export_stop()                                        # pressed during the preparation
         on_proc(SimpleNamespace(terminate=lambda: ended.append("terminated")))
         raise RuntimeError("The export didn't finish.")
@@ -1341,7 +1341,7 @@ def test_saving_videos_without_sound_is_a_setting(auto, tmp_path):
 
 def test_an_export_can_be_started_without_sound(editor):
     asked = []
-    def export_edit(game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True):
+    def export_edit(game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True, on_note=None, cancelled=None):
         asked.append(sound)
         return "/v/g/Edited/g (edited).mp4"
     editor._worker.export_edit = export_edit
@@ -1444,3 +1444,56 @@ def test_a_scenes_pictures_are_given_as_addresses(editor):
     editor._worker.scene_files = lambda *a: {"crests": {"home": Path("/x/c.png"), "away": None}, "picture": None}
     assert editor.scene_assets("t-1", {}, "thumbnail") == {
         "ok": True, "assets": {"crests": {"home": "http://127.0.0.1:1/tok/c.png", "away": None}, "picture": None}}
+
+
+def test_export_progress_says_what_it_is_making(editor):
+    def export_edit(game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True, on_note=None,
+                    cancelled=None):
+        on_note("Making the intro…")
+        on_progress(4, 0.0)
+        on_note("")
+        on_progress(55, 300.0, 300.0)
+        return "/v/g/Edited/g (edited).mp4"
+    editor._worker.export_edit = export_edit
+    editor.export_start("t-1")
+    assert [(p["percent"], p["note"]) for p in _events(editor, "export_progress")] == [
+        (0, "Making the intro…"), (4, "Making the intro…"), (4, ""), (55, "")]
+    assert _events(editor, "export_done")[-1]["ok"] is True
+
+
+def test_stop_while_the_intro_is_being_made_is_seen_by_the_export(editor):
+    seen = []
+    def export_edit(game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True, on_note=None,
+                    cancelled=None):
+        seen.append(cancelled())
+        editor.export_stop()                                        # no ffmpeg is running yet: only the drawing
+        seen.append(cancelled())
+        raise RuntimeError("Stopped.")
+    editor._worker.export_edit = export_edit
+    editor.export_start("t-1")
+    assert seen == [False, True]
+    assert _events(editor, "export_done")[-1] == {"id": "t-1", "ok": False, "stopped": True,
+                                                 "error": "Stopped. Nothing was exported."}
+
+
+def test_the_previews_music_is_given_as_an_address(editor):
+    from trace_grabber import music
+    asked = []
+    cue = music.Cue(Path("/m/default-intro.m4a"), 0.0, 0.0, 11.0, -1.5, 1.0, 5.0)
+    editor._worker.scene_music = lambda game_id, date, opponent, which: asked.append(which) or cue
+    assert editor.scene_music("t-1", "intro") == {"ok": True, "url": "http://127.0.0.1:1/tok/default-intro.m4a",
+                                                  "start": 0.0, "at": 0.0, "length": 11.0, "gain_db": -1.5,
+                                                  "fade_in": 1.0, "fade_out": 5.0}
+    editor._worker.scene_music = lambda *a: None
+    assert editor.scene_music("t-1", "outro") == {"ok": True, "url": None}
+    assert editor.scene_music("t-1", "middle")["ok"] is False and asked == ["intro"]
+    assert editor.scene_music("nope", "intro") == {"ok": False, "error": "game not found"}
+
+
+def test_a_scenes_background_video_is_given_as_an_address_with_where_it_plays_from(editor):
+    editor._worker.scene_files = lambda *a: {"crests": {"home": None, "away": None}, "background": None,
+                                             "video": Path("/m/stadium-lights.mp4"), "video_start": 3.0,
+                                             "video_speed": 1.0, "music": Path("/m/default-intro.m4a")}
+    assert editor.scene_assets("t-1", {}, "intro")["assets"] == {
+        "crests": {"home": None, "away": None}, "background": None, "video": "http://127.0.0.1:1/tok/stadium-lights.mp4",
+        "video_start": 3.0, "video_speed": 1.0, "music": "http://127.0.0.1:1/tok/default-intro.m4a"}

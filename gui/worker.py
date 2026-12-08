@@ -1,3 +1,4 @@
+import copy
 import json
 import logging
 import hashlib
@@ -5,11 +6,13 @@ import queue
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from concurrent.futures import Future
 from pathlib import Path
 
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 from trace_grabber.config import load_config
@@ -18,7 +21,7 @@ from trace_grabber import analytics_sync
 from trace_grabber import bookmarks as bookmark_store
 from trace_grabber import analytics, edit, export, found, highlights, library, pieces, radar, recaps, scenes, segments, space, suggest, whistle
 from trace_grabber.analytics_sync import AnalyticsResult
-from trace_grabber import paths, platform_tasks, scene_render
+from trace_grabber import music, paths, platform_tasks, scene_render
 from trace_grabber.platform_tasks import keep_awake
 from trace_grabber import tools
 from trace_grabber.session import (is_logged_in, login_status, api_logged_in,
@@ -508,7 +511,10 @@ class Worker:
 
     def scene_files(self, game_id, date, opponent, project, kind):
         """The pictures a scene is drawn with, as files (None where there is none and the
-        page uses its own): {"crests": {"home", "away"}, "picture", "centre", "panel"}."""
+        page uses its own): {"crests": {"home", "away"}, "picture", "centre", "panel"}. An
+        intro or outro also has "background" (a still: the thumbnail's picture or a photo),
+        "video" with "video_start" and "video_speed" (what the preview plays under the
+        stage: the stadium lights, your video or a clip from the game) and "music"."""
         root = self._folders(game_id, date, opponent).root
         settings = project[kind]
 
@@ -521,15 +527,107 @@ class Worker:
             return None
         files = {"crests": {side: crest(side) for side in ("home", "away")}, "picture": None, "centre": None, "panel": None}
         if kind == "thumbnail":
-            files["picture"] = self.media_path(settings["floodlights"]["picture"]["file"])
-            files["centre"] = self.media_path(settings["colours"]["picture"]["file"])
-            panel = settings["panel"]
-            if panel["right"] == "frame":
-                frame = root / edit.FOLDER / "frame.jpg"
-                files["panel"] = frame if frame.is_file() else None
-            else:
-                files["panel"] = self.media_path(panel["picture"]["file"])
+            files.update(self._thumbnail_pictures(root, settings))
+            return files
+        bg = settings["background"]
+        files.update(background=None, video=None, video_start=0.0, video_speed=1.0, music=self._song(settings["music"]))
+        if bg["kind"] == "thumb":
+            # The thumbnail's picture is the one its chosen design shows.
+            thumb = project["thumbnail"]
+            shown = {"floodlights": "picture", "colours": "centre", "panel": "panel"}[thumb["design"]]
+            files["background"] = self._thumbnail_pictures(root, thumb)[shown]
+        elif bg["kind"] == "photo":
+            files["background"] = self.media_path(bg["file"])
+        elif bg["kind"] in ("stadium", "video", "game"):
+            game = self._edit_files(game_id, date, opponent) if bg["kind"] == "game" else []
+            behind = scene_render.background_for(settings, kind, game, [export.video_info(f)["duration"] for f in game],
+                                                 self.media_path)
+            if behind.path is not None:
+                files.update(video=behind.path, video_start=behind.start, video_speed=behind.speed)
         return files
+
+    def _thumbnail_pictures(self, root, thumb):
+        """The thumbnail's pictures as files: Floodlights' picture, the Colours centre and the Panel's right side."""
+        panel = thumb["panel"]
+        if panel["right"] == "frame":
+            frame = root / edit.FOLDER / "frame.jpg"
+            side = frame if frame.is_file() else None
+        else:
+            side = self.media_path(panel["picture"]["file"])
+        return {"picture": self.media_path(thumb["floodlights"]["picture"]["file"]),
+                "centre": self.media_path(thumb["colours"]["picture"]["file"]), "panel": side}
+
+    _SONGS = {"intro": "default-intro.m4a", "outro": "default-outro.m4a"}
+
+    def _song(self, setting):
+        """The song a music setting plays: a bundled one, or your own (None for no music, or one that has gone)."""
+        if setting["track"] in self._SONGS:
+            return scenes.bundled(self._SONGS[setting["track"]])
+        return self.media_path(setting["file"]) if setting["track"] == "file" else None
+
+    def _scene_cue(self, kind, setting, span, at):
+        """What an intro's or outro's music plays (a music.Cue): `span` seconds of music from `at`
+        seconds into the timeline. None for no music, or a song that has gone or won't read:
+        the export goes on without it."""
+        if setting["track"] == "none" or setting["volume"] <= 0:
+            return None
+        path = self._song(setting)
+        if path is None:
+            LOG.info("the %s's song has gone; it goes without music", kind)
+            return None
+        try:
+            if music.length(path) <= 0:
+                raise RuntimeError("The song has no sound.")
+            lufs = music.loudness(path, DATA / "edit_media" / "loudness.json")
+            end = music.song_end(path) if setting["lineup"] == "end" else 0.0
+        except Exception as e:
+            LOG.info("the %s's song couldn't be read (%s); it goes without music", kind, e)
+            return None
+        return music.cue(setting, path, span, at, lufs, end, "after" if kind == "intro" else "before")
+
+    def scene_music(self, game_id, date, opponent, which):
+        """The music the saved edit's intro or outro (`which`) plays in the Editor's preview,
+        timed from the start of the preview: the intro's first frame, or the outro's first
+        seconds under the game. A music.Cue, or None for none."""
+        project = edit.load(self._folders(game_id, date, opponent).root)
+        if project is None:
+            raise RuntimeError("There is no edit for this game yet.")
+        settings = project[which]
+        return self._scene_cue(which, settings["music"], float(settings["length"]) + settings["music"]["overlap"], 0.0)
+
+    _DEFAULT_BACKGROUND = {"intro": scenes.INTRO["background"], "outro": scenes.OUTRO["background"]}
+
+    def _export_look(self, project, kind, files, durations):
+        """An intro's or outro's look for the export. A picked photo or video (or a clip from
+        the game) that has gone or won't read gives way to the scene's own background (the
+        stadium lights, or the glow), so the export still finishes."""
+        look = scenes.look(project, kind)
+        bg = look["background"]
+        if not (kind == "intro" and look["scene"] == "teams") and not self._background_reads(look, kind, files, durations):
+            LOG.info("the %s's %s background can't be used; it has the usual one", kind, bg["kind"])
+            look["background"] = copy.deepcopy(self._DEFAULT_BACKGROUND[kind]) | {"thumb_picture": bg["thumb_picture"]}
+        return look
+
+    def _background_reads(self, look, kind, files, durations):
+        bg = look["background"]
+        try:
+            if bg["kind"] == "photo":
+                with Image.open(self.media_path(bg["file"])) as picture:
+                    picture.verify()
+            elif bg["kind"] in ("video", "game"):
+                path = scene_render.background_for(look, kind, files, durations, self.media_path).path
+                return path is not None and export.video_info(path)["duration"] > 0
+        except Exception:
+            return False
+        return True
+
+    @staticmethod
+    def _heard(background):
+        """Whether a clip's background video brings its own sound: asked for, and the video has some."""
+        try:
+            return background.path is not None and background.sound > 0 and export.video_info(background.path)["audio"]
+        except Exception:
+            return False
 
     def save_thumbnail(self, game_id, date, opponent):
         """Draw the saved edit's thumbnail and keep it in the game's Edited folder; returns the path."""
@@ -544,9 +642,15 @@ class Worker:
                                     self.scene_files(game_id, date, opponent, project, "thumbnail"), dest)
         return str(dest)
 
-    def export_edit(self, game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True):
+    RENDER_SHARE = 10       # percent of an export's progress that making its intro and outro fills
+
+    def export_edit(self, game_id, date, opponent, quality, on_progress=None, on_proc=None, sound=True,
+                    on_note=None, cancelled=None):
         """Export the game's saved edit into its Edited folder; returns the file.
-        Without `sound` the export has no audio.
+        Without `sound` the game's own sound is left out. With Add intro or Add outro
+        each is made first (the first tenth of the progress; on_note says which) and
+        joined either side of the game with its music. When `cancelled()` turns true
+        it stops with RuntimeError("Stopped.").
         Raises RuntimeError (or NotEnoughSpace) with a message for the person."""
         files = self._edit_files(game_id, date, opponent)
         folders = self._folders(game_id, date, opponent)
@@ -557,8 +661,67 @@ class Worker:
         # the best quality a real game came out nearly twice its source's size.
         space.check(folders.root, 2 * sum(Path(f).stat().st_size for f in files) + space.MARGIN)
         dest = folders.edited / f"{self._game_name(files)} (edited).mp4"
-        export.export(project, files, dest, quality, on_progress, on_proc,
-                      crests=edit.crest_images(folders.root, project["crests"]), sound=sound)
+        crests = edit.crest_images(folders.root, project["crests"])
+        made = [kind for kind in ("intro", "outro") if project[kind]["on"]]
+        if not made:
+            export.export(project, files, dest, quality, on_progress, on_proc, crests=crests, sound=sound)
+            return str(dest)
+        segments, problems = edit.outline(project["marks"])
+        if problems:
+            raise RuntimeError(problems[0])         # before minutes go on drawing the intro
+        note = on_note or (lambda text: None)
+        report = on_progress or (lambda *a: None)
+
+        def stop_if():
+            if cancelled is not None and cancelled():
+                raise RuntimeError("Stopped.")
+
+        infos = [export.video_info(f) for f in files]
+        durations = [info["duration"] for info in infos]
+        # The clips are made at the game's own size (even, as the encoder needs) and exact rate.
+        size = tuple(max(2, infos[0][side] - infos[0][side] % 2) for side in ("width", "height"))
+        fps = infos[0]["fps"]
+        # The game as the export plays it: less than the marks say when they run past the video.
+        game_len = sum(piece.length for piece in export.pieces(segments, list(zip(files, durations))))
+        facts = scenes.facts(project, segments)
+        frames = {kind: round(project[kind]["length"] * fps) for kind in made}
+        with tempfile.TemporaryDirectory(prefix="tracedown-scenes-") as work:
+            ends, done, shown = {}, 0, [None]
+            for kind in made:
+                look = self._export_look(project, kind, files, durations)
+                background = scene_render.background_for(look, kind, files, durations, self.media_path)
+                assets = self.scene_files(game_id, date, opponent, {**project, kind: look}, kind)
+
+                def drawn(n, _all, before=done):
+                    percent = self.RENDER_SHARE * (before + n) // sum(frames.values())
+                    if percent != shown[0]:
+                        shown[0] = percent
+                        report(percent, 0.0)
+                note(f"Making the {kind}…")
+                clip = scene_render.render_clip(kind, look, facts, assets, size, fps, look["length"], background,
+                                                Path(work) / f"{kind}.mp4", progress_cb=drawn, cancelled=cancelled)
+                done += frames[kind]
+                ends[kind] = export.Bookend(clip, float(look["length"]), self._heard(background))
+            stop_if()
+            note("")
+            intro_len = ends["intro"].length if "intro" in ends else 0.0
+            cues, overlap = [], {"intro": 0, "outro": 0}
+            for kind in made:
+                setting = project[kind]["music"]
+                at = 0.0 if kind == "intro" else intro_len + game_len - setting["overlap"]
+                cue = self._scene_cue(kind, setting, ends[kind].length + setting["overlap"], at)
+                if cue is not None:
+                    cues.append(cue)
+                    if setting["game_sound"] == "duck":
+                        overlap[kind] = setting["overlap"]
+            duck = music.duck_windows(intro_len, overlap["intro"], game_len, overlap["outro"])
+            stop_if()
+
+            def exporting(percent, seconds):
+                left = seconds * 100 / percent - seconds if percent else 0.0
+                report(self.RENDER_SHARE + percent * (100 - self.RENDER_SHARE) // 100, seconds, left)
+            export.export(project, files, dest, quality, exporting, on_proc, crests=crests, sound=sound,
+                          intro=ends.get("intro"), outro=ends.get("outro"), cues=tuple(cues), duck=tuple(duck))
         return str(dest)
 
     # ---- thread internals ----

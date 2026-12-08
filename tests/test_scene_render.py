@@ -97,6 +97,44 @@ def test_assets_become_addresses_and_none_stays_none():
     assert out == {"crests": {"home": "u:b.png", "away": None}, "picture": None, "panel": "u:c.jpg"}
 
 
+def test_assets_keep_numbers_as_they_are():
+    files = {"video": Path("/m/stadium-lights.mp4"), "video_start": 3.0, "video_speed": 0.5, "music": None}
+    assert scene_render.as_urls(files, lambda p: "u:" + p.name) == {
+        "video": "u:stadium-lights.mp4", "video_start": 3.0, "video_speed": 0.5, "music": None}
+
+
+def test_two_chromiums_never_start_at_the_same_moment(monkeypatch):
+    """A thumbnail being saved while an export draws its intro: each starts its own
+    Chromium on its own thread, one after the other."""
+    import threading
+    import time
+    from types import SimpleNamespace
+    starting, most, lock = [0], [0], threading.Lock()
+
+    def slow(result):
+        with lock:
+            starting[0] += 1
+            most[0] = max(most[0], starting[0])
+        time.sleep(0.05)
+        with lock:
+            starting[0] -= 1
+        return result
+    page = SimpleNamespace(context=SimpleNamespace(new_cdp_session=lambda page: object()))
+    browser = SimpleNamespace(new_page=lambda viewport: page, close=lambda: None)
+    play = SimpleNamespace(chromium=SimpleNamespace(launch=lambda: slow(browser)), stop=lambda: None)
+    monkeypatch.setattr(scene_render, "sync_playwright", lambda: SimpleNamespace(start=lambda: slow(play)))
+
+    def open_one():
+        with scene_render.Renderer(64, 36):
+            pass
+    threads = [threading.Thread(target=open_one) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert most[0] == 1
+
+
 def test_the_real_thumbnail_can_be_kept_for_a_look(tmp_path):
     """Writes the default thumbnail where a person can look at it, when asked to."""
     import os

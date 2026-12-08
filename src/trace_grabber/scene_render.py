@@ -10,6 +10,7 @@ import io
 import logging
 import subprocess
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from fractions import Fraction
@@ -28,6 +29,8 @@ SOFT = 8.64                          # the page's soft focus: blur(8.64px) on th
 SOUND = {"off": 0.0, "low": 0.2, "full": 1.0}
 GAME_SPEED = 0.5                     # a clip from the game plays at half speed
 LOG = logging.getLogger(__name__)
+# Two Chromiums starting at once (a thumbnail saved while an export draws its intro) start one after the other.
+_LAUNCH = threading.Lock()
 
 
 class Renderer:
@@ -40,8 +43,9 @@ class Renderer:
 
     def __enter__(self):
         try:
-            self._play = sync_playwright().start()
-            self._browser = self._play.chromium.launch()
+            with _LAUNCH:
+                self._play = sync_playwright().start()
+                self._browser = self._play.chromium.launch()
             self.page = self._browser.new_page(viewport=self.size)
             self._cdp = self.page.context.new_cdp_session(self.page)
         except Exception:
@@ -110,11 +114,11 @@ class Renderer:
 
 
 def as_urls(files: dict, to_url) -> dict:
-    """The assets of a scene with each file turned into an address (None stays None)."""
+    """The assets of a scene with each file turned into an address (None and numbers stay as they are)."""
     def convert(value):
         if isinstance(value, dict):
             return {key: convert(item) for key, item in value.items()}
-        return None if value is None else to_url(Path(value))
+        return to_url(Path(value)) if isinstance(value, (str, Path)) else value
     return convert(files)
 
 

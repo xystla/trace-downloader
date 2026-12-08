@@ -528,21 +528,28 @@ class Api:
         return {"ok": True, "url": "data:image/png;base64," + base64.b64encode(scorebug.png_bytes(plate)).decode("ascii")}
 
     def export_start(self, game_id, quality="best", sound=True):
-        """Start exporting a game's edit, without its audio when `sound` is
-        False. Progress and the result arrive as
-        'export_progress' and 'export_done' events."""
+        """Start exporting a game's edit, without the game's own sound when `sound`
+        is False. Progress (with a note while the intro or outro is being made) and
+        the result arrive as 'export_progress' and 'export_done' events."""
         g = self._game_cache.get(game_id)
         if not g:
             return {"ok": False, "error": "game not found"}
         if self._exporting:
             return {"ok": False, "error": "Another export is running."}
         self._exporting, self._export_stopped, self._export_proc = game_id, False, None
-        rate = Rate(window=20)
+        rate, now = [Rate(window=20)], {"percent": 0, "note": ""}
 
-        def on_progress(percent, seconds_done):
-            rate.add(time.monotonic(), seconds_done)
-            left = (seconds_done * 100 / percent - seconds_done) if percent else 0     # video seconds still to go
-            self._emit("export_progress", {"id": game_id, "percent": percent, "eta": rate.eta(left)})
+        def on_progress(percent, seconds_done, left=None):
+            rate[0].add(time.monotonic(), seconds_done)
+            if left is None:
+                left = (seconds_done * 100 / percent - seconds_done) if percent else 0     # video seconds still to go
+            now["percent"] = percent
+            self._emit("export_progress", {"id": game_id, "percent": percent, "eta": rate[0].eta(left), "note": now["note"]})
+
+        def on_note(text):
+            # A new step (making the intro, the outro, then the export itself) goes at its own speed.
+            rate[0], now["note"] = Rate(window=20), text
+            self._emit("export_progress", {"id": game_id, "percent": now["percent"], "eta": None, "note": text})
 
         def started(proc):
             self._export_proc = proc
@@ -553,7 +560,8 @@ class Api:
             done = {"id": game_id, "ok": False, "stopped": False}
             try:
                 path = self._w().export_edit(g.id, g.date, g.opponent, quality if quality in ("faster", "same") else "best",
-                                             on_progress, started, sound=sound is not False)
+                                             on_progress, started, sound=sound is not False, on_note=on_note,
+                                             cancelled=lambda: self._export_stopped)
                 done.update(ok=True, label="Edited game", url=self._url(path))
                 platform_tasks.notify(f"Exported vs {g.opponent or g.title} with the score bug")
             except Exception as e:
@@ -573,6 +581,20 @@ class Api:
         if error:
             return {"ok": False, "error": error}
         return {"ok": True, "assets": scene_render.as_urls(files, self._url)}
+
+    def scene_music(self, game_id, which):
+        """The music the intro or outro (`which`) plays in the Editor's preview: the song's
+        address, where in it to start, when (seconds from the start of the preview), for
+        how long, how loud and its fades. No url when it has no music."""
+        if which not in ("intro", "outro"):
+            return {"ok": False, "error": "unknown scene"}
+        cue, error = self._for_game(game_id, lambda g: self._w().scene_music(g.id, g.date, g.opponent, which))
+        if error:
+            return {"ok": False, "error": error}
+        if cue is None:
+            return {"ok": True, "url": None}
+        return {"ok": True, "url": self._url(cue.path), "start": cue.start, "at": cue.at, "length": cue.length,
+                "gain_db": cue.gain_db, "fade_in": cue.fade_in, "fade_out": cue.fade_out}
 
     def edit_frame(self, game_id, t):
         """Keep the picture at recording time `t` seconds, for the Match panel thumbnail's right side."""
