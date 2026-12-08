@@ -9,6 +9,9 @@
      stage.show(kind, look, facts, assets, opts)   draw a scene; resolves once fonts and pictures are in
      stage.at(t)                                   draw the moment t seconds in (the thumbnail has none)
                                                    and seek a background video handed in as assets.video
+     stage.backdrop()                              after show(..., {backdrop: true}), which draws only the
+                                                   still behind an intro or outro: where it was drawn and how
+                                                   it pushes in (null when nothing is drawn behind)
      stage.length()                                the scene's length in seconds (0 for the thumbnail)
      stage.onPictureDrag(cb)                       cb(which, x, y) when a picture is dragged to a new spot */
 (function () {
@@ -475,6 +478,14 @@
         soften(back, (bg.soft ? "blur(8.64px) " : "") + "brightness(" + bright + ")");
         root.appendChild(back);
       }
+      // The background pushes in slowly: from 1.25 at 50% 20% (as the mockup), or for the
+      // thumbnail's picture from its own framing, toward its own focal point.
+      const length = look.length, framing = thumbFraming(bg), push = bg.kind === "thumb" ? 1 : 1.25;
+      const origin = bg.kind === "thumb" ? [framing.x, framing.y] : [50, 20];
+      if (back) {
+        back.style.transformOrigin = origin[0] + "% " + origin[1] + "%";
+        scene.back = {layers: [back], origin: origin, push: [push, push * 1.12], secs: length};
+      }
       root.appendChild(h("div", "td-full td-shade"));
       const title = textLine(scene, "vs.title", texts["vs.title"], m.title, "td-title", 249.6);
       title.style.textShadow = v.title_glow ? "0 0 57.6px " + v.glow_color + "," + DROP : DROP;
@@ -485,12 +496,8 @@
       row.dataset.text = "vs.bubbles";
       if (!texts["vs.bubbles"].on) row.style.visibility = "hidden";
       [home, vs, away, title, row].forEach(k => root.appendChild(k));
-      // The background pushes in slowly: from 1.25 at 50% 20% (as the mockup), or for the
-      // thumbnail's picture from its own framing, toward its own focal point.
-      const length = look.length, framing = thumbFraming(bg), push = bg.kind === "thumb" ? 1 : 1.25;
-      if (back) back.style.transformOrigin = bg.kind === "thumb" ? framing.x + "% " + framing.y + "%" : "50% 20%";
       scene.draw = t => {
-        if (back) back.style.transform = "scale(" + push * mix(1, 1.12, upTo1(t / length)) + ")";
+        if (back && !scene.backdrop) back.style.transform = "scale(" + push * mix(1, 1.12, upTo1(t / length)) + ")";
         const track = step(t, 0.2, 1, EASE_OUT);
         title.style.opacity = track;
         title.style.letterSpacing = mix(0.3, 0.04, track) + "em";
@@ -576,8 +583,10 @@
     const lay = OUTRO_SIZES[look.layout] ? look.layout : "classic", texts = look.texts, teams = look.teams, bg = look.background;
     const root = h("div", "td-scene td-outro td-lay-" + lay);
     if (drawsBackground(scene, bg.kind)) {
-      root.appendChild(outroBack(look, assets));
-      if (bg.darken) root.appendChild(dim(bg.darken / 100));
+      const layers = [outroBack(look, assets)];
+      if (bg.darken) layers.push(dim(bg.darken / 100));
+      layers.forEach(k => root.appendChild(k));
+      scene.back = {layers: layers, origin: [50, 50], push: [1, 1], secs: look.length};
     }
     const halves = lay !== "split" ? [] : ["home", "away"].map(side => {
       const team = teams[side], half = h("div", "td-half td-half-" + side);
@@ -727,9 +736,10 @@
       assets = Object.assign({crests: {}}, assets || {});
       assets.crests = Object.assign({home: null, away: null}, assets.crests || {});
       // A video background is laid under the stage (by ffmpeg, or the Editor's <video>), so nothing is drawn behind.
-      const transparent = !!(opts && opts.transparent) || !!assets.video;
-      const scene = {kind: what, look: look, facts: facts, assets: assets, transparent: transparent,
-                     fits: [], rows: [], shields: [], pictures: [], hits: {}, after: []};
+      const backdrop = !!(opts && opts.backdrop);
+      const transparent = !backdrop && (!!(opts && opts.transparent) || !!assets.video);
+      const scene = {kind: what, look: look, facts: facts, assets: assets, transparent: transparent, backdrop: backdrop,
+                     fits: [], rows: [], shields: [], pictures: [], hits: {}, after: [], back: null, behind: null};
       scene.root = what.build(scene, look, facts, assets);
       scene.root.style.visibility = "hidden";          // drawn out of sight until its words are fitted
       this.el.appendChild(scene.root);
@@ -741,6 +751,7 @@
       scene.rows.forEach(fitBubbles);
       scene.shields.forEach(fitShield);
       scene.after.forEach(f => f());
+      if (backdrop) this.behindOnly(scene);
       if (assets.video) scene.videoFrom = assets.video.currentTime || 0;
       if (this.scene) this.scene.root.remove();
       this.scene = scene;
@@ -761,6 +772,39 @@
 
     length() {
       return this.scene ? this.scene.kind.length(this.scene) : 0;
+    }
+
+    // Only the still behind the scene is drawn, so the export can draw it once and lay
+    // the scene, drawn see-through, over it. A still that pushes in reaches past the
+    // stage's edges, so it is drawn whole: shrunk to fit, from the stage's top left.
+    behindOnly(scene) {
+      const back = scene.back, root = scene.root;
+      Array.prototype.forEach.call(root.children, k => {
+        if (!back || back.layers.indexOf(k) < 0) k.style.display = "none";
+      });
+      if (!back) return;
+      const stage = this.el.getBoundingClientRect(), box = back.layers[0].getBoundingClientRect();
+      const left = (box.left - stage.left) / this.scale, top = (box.top - stage.top) / this.scale;
+      const width = box.width / this.scale, height = box.height / this.scale;
+      const moves = back.push[0] !== back.push[1];
+      const shrink = moves ? Math.min(W / width, H / height) : 1;
+      const offset = moves ? [-left * shrink, -top * shrink] : [0, 0];
+      if (moves) {
+        root.style.overflow = "visible";
+        root.style.transformOrigin = "0 0";
+        root.style.transform = "translate(" + offset[0] + "px," + offset[1] + "px) scale(" + shrink + ")";
+      }
+      scene.behind = {left: left, top: top, width: width, height: height, shrink: shrink, offset: offset,
+                      origin: [left + width * back.origin[0] / 100, top + height * back.origin[1] / 100],
+                      push: back.push.slice(), secs: back.secs};
+    }
+
+    // Where the still behind the scene was drawn by show(..., {backdrop: true}), in stage px:
+    // its box (left, top, width, height) is drawn at `offset` + `shrink` times itself, and it
+    // pushes in about `origin` from push[0] to push[1] times its size evenly over `secs`.
+    // Null when nothing is drawn behind (a video goes there, or the scene covers it all).
+    backdrop() {
+      return (this.scene && this.scene.behind) || null;
     }
 
     // cb(which, x, y) once a picture has been dragged: which design's picture, and
