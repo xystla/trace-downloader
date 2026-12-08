@@ -19,6 +19,9 @@ from .progress import parse_out_time, percent
 from .tools import complete_or_nothing, ffmpeg_path, subprocess_flags
 
 FADE = 0.5      # seconds of fade out before a break and fade in after it
+DUCK = 0.25     # how loud the game's sound stays under music
+DUCK_RAMP = 0.5     # seconds it takes to dip and to come back
+SOUND = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"     # every sound brought to one shape before joining
 LOG = logging.getLogger(__name__)
 
 
@@ -30,6 +33,13 @@ class Piece:
     length: float
     fade_in: bool       # it begins after a break
     fade_out: bool      # it ends at a break
+
+
+@dataclass(frozen=True)
+class Bookend:
+    """An intro or outro clip, already made at the game's size, and how long it plays."""
+    clip: Path
+    length: float
 
 
 def video_info(path, need_picture: bool = True) -> dict:
@@ -116,14 +126,20 @@ def _clock(lay: dict, font: str, slide: str = "") -> list[str]:
 
 
 def filter_script(pieces, plates, lay: dict, font: str, size=(1920, 1080), fps: float = 30.0,
-                  audio: bool = True, total=None, grade=None) -> str:
+                  audio: bool = True, total=None, grade=None, intro=None, outro=None, cues=(), duck=(),
+                  game_len=None) -> str:
     """The filter graph. Inputs 0..n-1 are the pieces; after them come the
     plates, `plates` being [(file name, from, to)] in output time. Every piece
     is first brought to one frame rate, size and pixel format: two half files
     that differ in any of them would otherwise not join (a differing frame rate
     makes ffmpeg write frames without end). With `total` (the length of what
     is exported) the bug slides in and out, if the layout says it does. The
-    picture is graded before the bug goes on, so the bug keeps its own colours."""
+    picture is graded before the bug goes on, so the bug keeps its own colours.
+
+    An `intro` and `outro` (Bookends) are the next inputs, then one per music
+    cue. With any of them the game is joined between the clips and the music
+    mixed in (see _join_graph and _sound_graph); `audio` is then whether the
+    game's own sound is kept, and `game_len` how long the game runs."""
     lines = []
     same = [f"fps={fps:g}", f"scale={size[0]}:{size[1]}", "format=yuv420p", "setsar=1"]
     for i, piece in enumerate(pieces):
@@ -152,25 +168,98 @@ def filter_script(pieces, plates, lay: dict, font: str, size=(1920, 1080), fps: 
         lines.append(f"[{last}][{n + k}:v]overlay={place}"
                      f":enable='between(t,{since:.3f},{until:.3f})'[o{k}]")
         last = f"o{k}"
-    lines.append(f"[{last}]" + ",".join(_clock(lay, font, slide)) + "[out]")
+    joined = bool(intro or outro or cues)
+    lines.append(f"[{last}]" + ",".join(_clock(lay, font, slide)) + ("[game]" if joined else "[out]"))
+    if joined:
+        first = n + len(plates)
+        hear = audio or bool(cues)
+        game_len = game_len if game_len is not None else sum(piece.length for piece in pieces)
+        game_sound, mix = (_sound_graph(first + bool(intro) + bool(outro), audio, cues, duck,
+                                        intro.length if intro else 0.0, game_len) if hear else ([], []))
+        lines += game_sound + _join_graph(first, intro, outro, same, hear) + mix
     return ";\n".join(lines) + "\n"
 
 
+def _join_graph(first: int, intro, outro, same: list, hear: bool) -> list[str]:
+    """The intro and outro clips (inputs from `first`) brought to the game's frame
+    rate, size and pixel format, as the pieces were, so the join never meets a
+    clip at another rate or size, and joined either side of the game into [out].
+    With `hear` their sound is joined to the game's ([gamea]) as [base]."""
+    lines, k = [], first
+    for name, clip in (("intro", intro), ("outro", outro)):
+        if clip:
+            lines.append(f"[{k}:v]{','.join(same)}[{name}]")
+            if hear:
+                lines.append(f"[{k}:a]{SOUND}[{name}a]")
+            k += 1
+    order = [name for name, there in (("intro", intro), ("game", True), ("outro", outro)) if there]
+    pads = "".join(f"[{name}][{name}a]" if hear else f"[{name}]" for name in order)
+    lines.append(f"{pads}concat=n={len(order)}:v=1:a={int(hear)}[out]" + ("[base]" if hear else ""))
+    return lines
+
+
+def duck_expr(windows, game_offset: float) -> str:
+    """How loud the game's sound is at time t (its own time, which starts
+    `game_offset` seconds into the export) as an ffmpeg expression: DUCK inside
+    each window of the export's timeline, a straight ramp of DUCK_RAMP seconds
+    down before and back up after, and full elsewhere."""
+    expr = ""
+    for a, b in windows:
+        a, b = max(0.0, a - game_offset), max(0.0, b - game_offset)
+        one = (f"if(between(t,{a:.3f},{b:.3f}),{DUCK},"
+               f"1-{1 - DUCK}*clip((min(t-{a:.3f},{b:.3f}-t)+{DUCK_RAMP})/{DUCK_RAMP},0,1))")
+        expr = f"min({expr},{one})" if expr else one
+    return expr or "1"
+
+
+def _sound_graph(first_cue: int, audio: bool, cues, duck, game_offset: float, game_len: float) -> tuple:
+    """The sound of a joined export, as (the game's sound, the music mixed in).
+    The game's sound is [ca], or silence as long as the game when it is left out
+    or there is none, so the music still plays; it dips under the music in the
+    `duck` windows. Each cue (inputs from `first_cue`) is trimmed to what plays,
+    levelled, faded and placed at its time, and mixed over [base] into [mix]."""
+    if audio:
+        dip = f",volume='{duck_expr(duck, game_offset)}':eval=frame" if duck else ""
+        game = [f"[ca]{SOUND}{dip}[gamea]"]
+    else:
+        game = [f"anullsrc,atrim=0:{game_len:.3f},{SOUND}[gamea]"]
+    mix = []
+    for i, cue in enumerate(cues):
+        chain = [SOUND, f"atrim=start={cue.start:.3f}:duration={cue.length:.3f}", "asetpts=PTS-STARTPTS",
+                 f"volume={cue.gain_db:.2f}dB"]
+        if cue.fade_in:
+            chain.append(f"afade=t=in:st=0:d={cue.fade_in:.3f}")
+        if cue.fade_out:
+            chain.append(f"afade=t=out:st={max(0.0, cue.length - cue.fade_out):.3f}:d={cue.fade_out:.3f}")
+        chain.append(f"adelay={round(max(0.0, cue.at) * 1000)}:all=1")
+        mix.append(f"[{first_cue + i}:a]{','.join(chain)}[m{i}]")
+    if cues:
+        mix.append("[base]" + "".join(f"[m{i}]" for i in range(len(cues)))
+                   + f"amix=inputs={len(cues) + 1}:normalize=0:duration=first[mix]")
+    else:
+        mix.append("[base]anull[mix]")
+    return game, mix
+
+
 def build_cmd(pieces, plate_names, dest, quality: str, bitrate=None, audio: bool = True,
-              audio_bitrate=None) -> list[str]:
+              audio_bitrate=None, extra_inputs=()) -> list[str]:
     """The ffmpeg command, to be run in the folder holding graph.txt, the
     plates and the typeface (so none of their names needs escaping).
     `bitrate` (kbit/s) is what the picture aims for at the faster quality on a
     Mac, and at the "same" quality, where the sound gets `audio_bitrate` too,
-    so the export takes as much room a minute as the original."""
+    so the export takes as much room a minute as the original.
+    `extra_inputs` are the intro, outro and music inputs after the plates;
+    with them the sound is the mix ([mix]) and `audio` whether there is any."""
     cmd = ["ffmpeg", "-y", "-hide_banner"]
     for piece in pieces:
         cmd += ["-ss", f"{piece.start:.3f}", "-t", f"{piece.length:.3f}", "-i", str(piece.path)]
     for name in plate_names:
         cmd += ["-i", name]
+    for args in extra_inputs:
+        cmd += list(args)
     cmd += ["-filter_complex_script", "graph.txt", "-map", "[out]"]
     if audio:
-        cmd += ["-map", "[ca]"]
+        cmd += ["-map", "[mix]" if extra_inputs else "[ca]"]
     if quality == "faster" and sys.platform == "darwin":
         cmd += ["-c:v", "h264_videotoolbox", "-b:v", f"{int((bitrate or 6000) * 1.3)}k"]      # the Mac's video hardware
     elif quality == "same":
@@ -222,10 +311,15 @@ def run(cmd, total: float, cwd, progress_cb=None, on_proc=None) -> None:
 
 
 def export(project: dict, files, dest, quality: str = "best", progress_cb=None, on_proc=None, crests=None,
-           sound: bool = True) -> None:
+           sound: bool = True, intro: Bookend | None = None, outro: Bookend | None = None, cues: tuple = (),
+           duck: tuple = ()) -> None:
     """Export the edit of a game whose video is `files` (one file, or the halves
     in order) to dest. The file appears only once it is whole; an earlier
-    export there is replaced only then. Without `sound` it has no audio. Raises RuntimeError with a message for
+    export there is replaced only then. Without `sound` the game's own sound is
+    left out. An `intro` and `outro` are joined either side of the game and the
+    music `cues` (as music.Cue) mixed in, the game's sound dipping under them in
+    the `duck` windows; with music the export has sound even when the game's is
+    left out. Raises RuntimeError with a message for
     the person: the first problem with the marks, or that it didn't finish."""
     segments, problems = edit.outline(project["marks"])
     if problems:
@@ -249,10 +343,14 @@ def export(project: dict, files, dest, quality: str = "best", progress_cb=None, 
             plates.append((name, since, until))
         (work / "graph.txt").write_text(
             filter_script(parts, plates, scorebug.layout(scale, project["home"], project["away"], bug, crests), "font.ttf",
-                          size=(infos[0]["width"], infos[0]["height"]), fps=infos[0]["fps"], audio=audio, total=total, grade=project.get("grade")),
+                          size=(infos[0]["width"], infos[0]["height"]), fps=infos[0]["fps"], audio=audio, total=total, grade=project.get("grade"),
+                          intro=intro, outro=outro, cues=cues, duck=duck, game_len=total),
             encoding="utf-8")
         dest.parent.mkdir(parents=True, exist_ok=True)
-        _write_out(dest, parts, plates, work, quality, infos, audio, total, progress_cb, on_proc)
+        clips = [["-t", f"{end.length:.3f}", "-i", str(end.clip)] for end in (intro, outro) if end]
+        extra = clips + [["-i", str(cue.path)] for cue in cues]
+        whole = (intro.length if intro else 0) + total + (outro.length if outro else 0)
+        _write_out(dest, parts, plates, work, quality, infos, audio or bool(cues), whole, progress_cb, on_proc, extra)
 
 
 def same_rates(infos) -> tuple:
@@ -271,7 +369,7 @@ def same_rates(infos) -> tuple:
     return picture, sound
 
 
-def _write_out(dest, parts, plates, work, quality, infos, audio, total, progress_cb, on_proc) -> None:
+def _write_out(dest, parts, plates, work, quality, infos, audio, total, progress_cb, on_proc, extra_inputs=()) -> None:
     try:
         with complete_or_nothing(dest) as part:
                 # The hardware encoder is given a bitrate to aim for: 1.3 times the
@@ -281,10 +379,10 @@ def _write_out(dest, parts, plates, work, quality, infos, audio, total, progress
                 if quality == "same":
                     picture, sound = same_rates(infos)
                     cmd = build_cmd(parts, [name for name, _, _ in plates], part.resolve(), quality,
-                                    picture or enough * 1.3, audio, sound)
+                                    picture or enough * 1.3, audio, sound, extra_inputs)
                 else:
                     cmd = build_cmd(parts, [name for name, _, _ in plates], part.resolve(), quality,
-                                    max(infos[0]["bitrate"] or 0, enough), audio)
+                                    max(infos[0]["bitrate"] or 0, enough), audio, extra_inputs=extra_inputs)
                 cmd[0] = ffmpeg_path()
                 run(cmd, total, work, progress_cb, on_proc)
     except PermissionError as error:
