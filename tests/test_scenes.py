@@ -1,4 +1,3 @@
-
 import pytest
 
 from trace_grabber import scenes, edit, export, music, paths

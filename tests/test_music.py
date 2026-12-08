@@ -27,7 +27,7 @@ def test_a_song_ends_where_its_sound_stops_not_where_the_file_does(song_5s_then_
 
 
 def test_a_file_with_only_sound_is_read(song_5s_then_3s_quiet):
-    info = export.video_info(song_5s_then_3s_quiet)
+    info = export.video_info(song_5s_then_3s_quiet, need_picture=False)
     assert info["duration"] > 0 and (info["width"], info["height"]) == (0, 0) and info["audio"] is True
 
 
@@ -102,3 +102,9 @@ def test_a_half_written_cache_is_treated_as_empty(song_5s_then_3s_quiet, tmp_pat
     cache.write_text('{"note.m4a|12')
     assert -40 < music.loudness(song_5s_then_3s_quiet, cache) < 0
     assert cache.read_text().startswith("{") and cache.read_text().endswith("}")
+
+
+def test_a_game_file_with_no_picture_still_says_it_cant_be_read(song_5s_then_3s_quiet):
+    with pytest.raises(RuntimeError, match="couldn't be read"):
+        export.video_info(song_5s_then_3s_quiet)
+    assert music.length(song_5s_then_3s_quiet) == pytest.approx(8.0, abs=0.1)

@@ -35,7 +35,7 @@ class Cue:
 
 def length(path) -> float:
     """A song's length in seconds."""
-    return video_info(path)["duration"]
+    return video_info(path, need_picture=False)["duration"]
 
 
 def _read_cache(cache: Path) -> dict:

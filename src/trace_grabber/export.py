@@ -32,16 +32,17 @@ class Piece:
     fade_out: bool      # it ends at a break
 
 
-def video_info(path) -> dict:
+def video_info(path, need_picture: bool = True) -> dict:
     """What the export needs to know about a video: its length, size, frame rate,
     overall bitrate and those of its picture and sound (kbit/s, None where not
-    stated) and whether it has sound. A file with no picture (a song) reads with
-    width and height 0 and the usual 30 fps."""
+    stated) and whether it has sound. A file with no readable picture raises
+    unless `need_picture` is False (a song), which reads with width and height 0
+    and the usual 30 fps."""
     said = subprocess.run([ffmpeg_path(), "-hide_banner", "-i", str(path)],
                           capture_output=True, text=True, **subprocess_flags()).stderr
     length = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", said)
     size = re.search(r"Video:.*?, (\d{2,5})x(\d{2,5})[ ,\[]", said)
-    if not length:
+    if not length or (need_picture and not size):
         raise RuntimeError("That video couldn't be read.")
     rate = re.search(r"bitrate: (\d+) kb/s", said)
     picture = re.search(r"Video:[^\n]*?, (\d+) kb/s", said)
