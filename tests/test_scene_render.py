@@ -181,8 +181,10 @@ def _frames_in(clip) -> int:
 
 
 def _pictures(clip, size):
-    """Every frame of a clip as an RGB picture."""
-    raw = subprocess.run([ffmpeg_path(), "-v", "error", "-i", str(clip), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+    """Every frame of a clip as an RGB picture. Rounded exactly: ffmpeg 6.0's quick
+    conversion to RGB comes out some 2 levels darker than the clip holds."""
+    raw = subprocess.run([ffmpeg_path(), "-v", "error", "-i", str(clip), "-sws_flags", "accurate_rnd+full_chroma_int",
+                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                          capture_output=True, check=True).stdout
     step = size[0] * size[1] * 3
     return [Image.frombytes("RGB", size, raw[i:i + step]) for i in range(0, len(raw), step)]
