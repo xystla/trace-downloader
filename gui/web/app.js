@@ -2373,6 +2373,7 @@ function showView(name) {
   if (name !== "editor") setEdFocus(false);
   if (name === "editor") edShown();
   else if (!el("edVideo").paused) el("edVideo").pause();      // an edit left behind doesn't keep playing
+  if (window.edScenes) edScenes.opened(null);                  // nor does an intro's or outro's preview, with its music
 }
 document.querySelectorAll("#nav button").forEach((b) => {
   b.onclick = () => {
@@ -3210,7 +3211,7 @@ function edRender() {
   el("edAnimate").checked = ed.project.bug.animate;
   for (const [id, field] of ED_SWITCHES) el(id).checked = ed.project.bug[field];
   for (const [id, field] of ED_SLIDERS) if (document.activeElement !== el(id)) el(id).value = ed.project.bug[field];
-  if (window.edScenes) edScenes.render(ed.project);           // the thumbnail's fold and preview (editor-scenes.js)
+  if (window.edScenes) edScenes.render(ed.project);           // the Thumbnail, Intro and Outro folds and preview (editor-scenes.js)
   edParts.forEach((draw) => draw());
 }
 
@@ -3243,7 +3244,7 @@ document.querySelectorAll(".ed-fold").forEach((fold) => {
   try { const kept = localStorage.getItem(key); if (kept) fold.open = kept === "open"; } catch (e) { /* as it starts */ }
   fold.addEventListener("toggle", () => {
     try { localStorage.setItem(key, fold.open ? "open" : "closed"); } catch (e) { /* not kept */ }
-    if (window.edScenes) edScenes.opened(fold);              // an open Thumbnail fold shows its scene over the video
+    if (window.edScenes) edScenes.opened(fold);              // an open Thumbnail, Intro or Outro fold shows its scene over the video
   });
 });
 
@@ -3777,7 +3778,7 @@ window.addEventListener("resize", () => { if (ed.id) edDrawBug(); });
 
 // ---- editor: exporting ----
 // One export runs at a time, whatever game the Editor is showing meanwhile.
-const edRun = { id: null, percent: 0, eta: null, note: "", warn: false, quality: "best", sound: true };
+const edRun = { id: null, percent: 0, eta: null, step: "", note: "", warn: false, quality: "best", sound: true };
 
 function edDrawExport() {
   const box = el("edExport");
@@ -3790,8 +3791,9 @@ function edDrawExport() {
     const stop = labelButton("x", "Stop", "Stop the export. Nothing is kept.", () => { stop.disabled = true; api().export_stop(); });
     stop.classList.add("danger");
     const where = edRun.id === ed.id ? "" : "Another game is exporting. ";
-    box.replaceChildren(bar, say(where + (edRun.percent
-      ? [`${edRun.percent}%`, timeLeft(edRun.eta)].filter(Boolean).join(" · ") : "Starting…")), stop);
+    // While the intro or outro is being made, the progress says so ("Making the intro…").
+    box.replaceChildren(bar, say(where + ([edRun.step, edRun.percent ? `${edRun.percent}%` : "", timeLeft(edRun.eta)]
+      .filter(Boolean).join(" · ") || "Starting…")), stop);
     return;
   }
   const parts = [];
@@ -3815,7 +3817,7 @@ function edDrawExport() {
         edLetGo();
         let res;
         try { res = await api().export_start(ed.id, edRun.quality, edRun.sound); } catch (e) { res = { ok: false, error: String(e) }; }
-        if (res && res.ok) Object.assign(edRun, { id: ed.id, percent: 0, eta: null });
+        if (res && res.ok) Object.assign(edRun, { id: ed.id, percent: 0, eta: null, step: "" });
         else Object.assign(edRun, { note: (res && res.error) || "The export couldn't start.", warn: true });
         edDrawExport();
       });
@@ -3846,9 +3848,9 @@ function edLetGo() {
 function edExportEvent(event, p) {
   if (event === "export_progress") {
     if (edRun.id !== p.id) return;
-    Object.assign(edRun, { percent: p.percent, eta: p.eta });
+    Object.assign(edRun, { percent: p.percent, eta: p.eta, step: p.note || "" });
   } else {
-    Object.assign(edRun, { id: null, percent: 0, eta: null, done: p.ok ? p.id : null,
+    Object.assign(edRun, { id: null, percent: 0, eta: null, step: "", done: p.ok ? p.id : null,
       note: p.ok ? "Exported." : p.error || "The export didn't finish.", warn: !p.ok && !p.stopped });
   }
   if (ed.id) edDrawExport();

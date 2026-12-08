@@ -409,6 +409,156 @@
             </details>
           </div>
           <div class="card ed-card">
+            <details class="ed-fold ed-fold-card sc-fold" data-fold="intro" data-scene="intro"><summary>Intro</summary>
+              <div class="sc-designs sc-two" role="group" aria-label="The intro's scene">
+                <button type="button" data-value="teams"><i class="sc-mini sc-mini-teams"></i>Teams<small>then the game</small></button>
+                <button type="button" data-value="vs"><i class="sc-mini sc-mini-floodlights"></i>Match-up<small>then the game</small></button>
+              </div>
+              <div class="ed-look sc-length"><span>Length</span>
+                <div class="seg-toggle sc-choice" data-set="length" data-num>
+                  <button type="button" data-value="4">4 s</button><button type="button" data-value="6">6 s</button><button type="button" data-value="8">8 s</button></div></div>
+              <div class="seg-toggle sc-tabs" role="tablist">
+                <button type="button" data-tab="look">Look</button>
+                <button type="button" data-tab="background" data-only="vs">Background</button>
+                <button type="button" data-tab="text">Text</button>
+                <button type="button" data-tab="music">Music</button>
+              </div>
+              <div class="sc-pane" data-tab="look">
+                <div data-only="teams">
+                  <p class="sc-head">Colours <small>Start as the score bug's.</small></p>
+                  <div class="sc-team" data-side="home"><span class="sc-name"></span>
+                    <input type="color" data-set="teams.home.color" aria-label="Your team's colour in the intro">
+                    <input type="color" data-set="teams.home.color2" data-when="teams.gradient" aria-label="The colour your team's band fades to">
+                    <button type="button" data-unset="teams.home" title="Use the score bug's colour.">Reset</button></div>
+                  <div class="sc-team" data-side="away"><span class="sc-name"></span>
+                    <input type="color" data-set="teams.away.color" aria-label="The opponent's colour in the intro">
+                    <input type="color" data-set="teams.away.color2" data-when="teams.gradient" aria-label="The colour the opponent's band fades to">
+                    <button type="button" data-unset="teams.away" title="Use the score bug's colour.">Reset</button></div>
+                  <label class="switch sc-switch"><span>Gradient<small>Each band fades into a second colour.</small></span><input type="checkbox" data-set="teams.gradient"></label>
+                  <label class="ed-look"><span>Pattern</span><select data-set="teams.pattern" data-patterns aria-label="The pattern over the team colours"></select></label>
+                  <div class="ed-look"><span>Motion</span>
+                    <div class="seg-toggle sc-choice" data-set="teams.motion">
+                      <button type="button" data-value="moving" title="The pattern drifts and a soft light sweeps across.">Moving</button><button type="button" data-value="still">Still</button></div></div>
+                </div>
+                <div data-only="vs">
+                  <p class="sc-head">VS</p>
+                  <label class="ed-look"><span>Style</span><select data-set="vs.style" aria-label="How VS is drawn">
+                    <option value="circle">Circle</option><option value="diamond">Diamond</option><option value="shield">Shield</option>
+                    <option value="badge">Badge</option><option value="stripe">Stripe down the middle</option><option value="slash">V / S</option>
+                    <option value="lines">Lines above and below</option><option value="text">Just the letters, glowing</option></select></label>
+                  <div class="ed-look"><span>Size</span>
+                    <div class="seg-toggle sc-choice" data-set="vs.size" data-num>
+                      <button type="button" data-value="0.8">Small</button><button type="button" data-value="1">Medium</button><button type="button" data-value="1.25">Large</button></div></div>
+                  <div class="ed-look sc-pair"><span>Colours</span>
+                    <label class="sc-swatch" data-when="vs.style=circle|diamond|shield|badge|stripe"><input type="color" data-set="vs.fill" aria-label="The colour inside VS's shape">Fill</label>
+                    <label class="sc-swatch"><input type="color" data-set="vs.ring" aria-label="The colour of VS's ring or glow">Ring</label></div>
+                  <label class="switch sc-switch"><span>Ring<small>A line round the shape, or the glow round the letters.</small></span><input type="checkbox" data-set="vs.ring_on"></label>
+                  <p class="sc-head">Title</p>
+                  <label class="switch sc-switch"><span>Title glow</span><input type="checkbox" data-set="vs.title_glow"></label>
+                  <label class="ed-look" data-when="vs.title_glow"><span>Glow colour</span><input type="color" data-set="vs.glow_color" aria-label="The colour of the glow around the title"></label>
+                  <p class="sc-head">Info bubbles <small>Their words, font and text colour are on the Text tab.</small></p>
+                  <label class="ed-look"><span>Shape</span><select data-set="bubbles.shape" aria-label="The bubbles' shape">
+                    <option value="pill">Rounded</option><option value="soft">Soft corners</option><option value="square">Square</option><option value="outline">Outline only</option></select></label>
+                  <label class="ed-look"><span>Colour</span><input type="color" data-set="bubbles.color" aria-label="The bubbles' colour"></label>
+                  <label class="switch sc-switch"><span>Dots<small>A dot before each detail.</small></span><input type="checkbox" data-set="bubbles.dots"></label>
+                  <div class="ed-look sc-shows"><span>Show</span>
+                    <label><input type="checkbox" data-set="bubbles.show.date">Date</label>
+                    <label><input type="checkbox" data-set="bubbles.show.kickoff">Kickoff</label>
+                    <label><input type="checkbox" data-set="bubbles.show.ground">Ground</label></div>
+                </div>
+              </div>
+              <div class="sc-pane" data-tab="background">
+                <label class="ed-look"><span>Picture</span><select data-set="background.kind" aria-label="What is behind the match-up">
+                  <option value="stadium">Stadium lights (video)</option><option value="thumb">The thumbnail's picture</option>
+                  <option value="drawn">Drawn glow</option><option value="photo">A photo…</option><option value="video">A video…</option>
+                  <option value="game">A clip from the game</option></select></label>
+                <div data-backgrounds></div>
+                <label class="switch sc-switch"><span>Soft focus<small>Blurs what is behind, so the words stand out.</small></span><input type="checkbox" data-set="background.soft"></label>
+                <label class="ed-look" data-when="background.kind=stadium|video|game"><span>Video sound</span><select data-set="background.sound" data-sounds aria-label="Background video sound"></select></label>
+              </div>
+              <div class="sc-pane" data-tab="text">
+                <div class="sc-texts"></div>
+                <div data-only="vs">
+                  <p class="sc-head">Match details <small>The thumbnail's, until you change one here. Then the intro keeps its own.</small></p>
+                  <label class="sc-field"><span>Title</span><input type="text" maxlength="40" data-set="match.title" placeholder="Week 9, Cup final…"></label>
+                  <div class="sc-row3">
+                    <label class="sc-field"><span>Date</span><input type="text" maxlength="40" data-set="match.date"></label>
+                    <label class="sc-field"><span>Kickoff</span><input type="text" maxlength="40" data-set="match.kickoff" placeholder="10:30 AM"></label>
+                    <label class="sc-field"><span>Ground</span><input type="text" maxlength="40" data-set="match.ground"></label>
+                  </div>
+                  <div class="sc-pics" data-when="match"><button type="button" data-match="thumbnail" title="Show the thumbnail's match details again, and follow them from now on.">Use the thumbnail's</button></div>
+                </div>
+              </div>
+              <div class="sc-pane" data-tab="music" data-music="Into the game"></div>
+              <p class="caption sc-note" hidden></p>
+              <div class="sc-foot">
+                <p class="caption sc-off">Not in the export yet. Switch on Add intro under Export.</p>
+                <button type="button" class="ed-reset" data-reset title="Put every intro setting back to how it starts. Add intro stays as it is.">Reset</button>
+              </div>
+            </details>
+          </div>
+          <div class="card ed-card">
+            <details class="ed-fold ed-fold-card sc-fold" data-fold="outro" data-scene="outro"><summary>Outro</summary>
+              <div class="sc-designs" role="group" aria-label="The outro's layout">
+                <button type="button" data-value="classic"><i class="sc-mini sc-mini-classic"></i>Score in the middle</button>
+                <button type="button" data-value="bar"><i class="sc-mini sc-mini-bar"></i>Scoreboard bar</button>
+                <button type="button" data-value="split"><i class="sc-mini sc-mini-split"></i>Split</button>
+              </div>
+              <div class="ed-look sc-length"><span>Length</span>
+                <div class="seg-toggle sc-choice" data-set="length" data-num>
+                  <button type="button" data-value="4">4 s</button><button type="button" data-value="6">6 s</button><button type="button" data-value="8">8 s</button></div></div>
+              <div class="seg-toggle sc-tabs" role="tablist">
+                <button type="button" data-tab="look">Look</button>
+                <button type="button" data-tab="background">Background</button>
+                <button type="button" data-tab="text">Text</button>
+                <button type="button" data-tab="music">Music</button>
+              </div>
+              <div class="sc-pane" data-tab="look">
+                <p class="sc-head">Colours <small>Start as the score bug's. The second colour is used by the glow, the bar's ends and the split halves.</small></p>
+                <div class="sc-team" data-side="home"><span class="sc-name"></span>
+                  <input type="color" data-set="teams.home.color" aria-label="Your team's colour in the outro">
+                  <input type="color" data-set="teams.home.color2" data-when="gradient" aria-label="Your team's second colour">
+                  <button type="button" data-unset="teams.home" title="Use the score bug's colour.">Reset</button></div>
+                <div class="sc-team" data-side="away"><span class="sc-name"></span>
+                  <input type="color" data-set="teams.away.color" aria-label="The opponent's colour in the outro">
+                  <input type="color" data-set="teams.away.color2" data-when="gradient" aria-label="The opponent's second colour">
+                  <button type="button" data-unset="teams.away" title="Use the score bug's colour.">Reset</button></div>
+                <label class="switch sc-switch"><span>Gradient<small>Each team's colour fades into a second one.</small></span><input type="checkbox" data-set="gradient"></label>
+                <label class="ed-look"><span>Score</span><select data-set="arrive" aria-label="How the score arrives">
+                  <option value="pop">Pops in</option><option value="slide">Slides up</option><option value="count">Counts up, goal by goal</option></select></label>
+                <div class="ed-look"><span>Ending</span>
+                  <div class="seg-toggle sc-choice" data-set="ending">
+                    <button type="button" data-value="fade">Fade to black</button><button type="button" data-value="cut">Cut</button></div></div>
+              </div>
+              <div class="sc-pane" data-tab="background">
+                <label class="ed-look"><span>Picture</span><select data-set="background.kind" aria-label="What is behind the score">
+                  <option value="glow">Team colours glow</option><option value="blend">Team colours, blended</option>
+                  <option value="slant">Team colours, slanted split</option><option value="halves">Team colours, straight split</option>
+                  <option value="thumb">The thumbnail's picture</option><option value="drawn">Drawn floodlights</option>
+                  <option value="plain">Plain colour</option><option value="photo">A photo…</option><option value="video">A video…</option>
+                  <option value="game">A clip from the game</option></select></label>
+                <label class="ed-look" data-when="background.kind=plain"><span>Colour</span><input type="color" data-set="background.color" aria-label="The background's colour"></label>
+                <div data-backgrounds></div>
+                <label class="switch sc-switch"><span>Soft focus<small>Blurs what is behind, so the words stand out.</small></span><input type="checkbox" data-set="background.soft"></label>
+                <label class="ed-look"><span>Darken</span><input type="range" min="0" max="100" step="1" data-set="background.darken" aria-label="How much darker the background is"><output></output></label>
+                <label class="ed-look"><span>Pattern</span><select data-set="background.pattern" data-patterns aria-label="The pattern over the background"></select></label>
+                <div class="ed-look" data-when="background.pattern=lines|hoops|dots|zigzag|checks"><span>Motion</span>
+                  <div class="seg-toggle sc-choice" data-set="background.motion">
+                    <button type="button" data-value="moving">Moving</button><button type="button" data-value="still">Still</button></div></div>
+                <label class="ed-look" data-when="background.kind=video|game"><span>Video sound</span><select data-set="background.sound" data-sounds aria-label="Background video sound"></select></label>
+              </div>
+              <div class="sc-pane" data-tab="text">
+                <div class="sc-texts"></div>
+              </div>
+              <div class="sc-pane" data-tab="music" data-music="Under the game"></div>
+              <p class="caption sc-note" hidden></p>
+              <div class="sc-foot">
+                <p class="caption sc-off">Not in the export yet. Switch on Add outro under Export.</p>
+                <button type="button" class="ed-reset" data-reset title="Put every outro setting back to how it starts. Add outro stays as it is.">Reset</button>
+              </div>
+            </details>
+          </div>
+          <div class="card ed-card">
             <details class="ed-fold ed-fold-card" data-fold="marks"><summary>Marks</summary>
               <div id="edMarks" class="ed-marks"></div>
             </details>
@@ -416,6 +566,8 @@
           <div class="card ed-card">
             <details class="ed-fold ed-fold-card" data-fold="export" data-open="yes"><summary>Export</summary>
               <label class="switch"><span>Preview the edit<small>Playback skips the breaks and stops where the game ends.</small></span><input type="checkbox" id="edPreview"></label>
+              <label class="switch sc-add"><span>Add intro<small>The export starts with the intro from the Intro panel.</small></span><input type="checkbox" id="scIntroOn"></label>
+              <label class="switch sc-add"><span>Add outro<small>The export ends with the outro from the Outro panel.</small></span><input type="checkbox" id="scOutroOn"></label>
               <div id="edStatus" class="ed-status"></div>
               <div id="edExport" class="ed-export"></div>
             </details>

@@ -733,7 +733,7 @@ button.ed-when { margin:0; padding:1px 4px; border:1px solid transparent; border
 button.ed-when:hover { border-color:var(--border-strong); background:var(--raised); }
 button.ed-when.bad { border-color:var(--danger); }
 .ed-when-box { margin:0; padding:1px 4px; width:64px; font:inherit; font-variant-numeric:tabular-nums; border-radius:6px; }
-/* ---- editor: the thumbnail (and later the intro and outro) ---- */
+/* ---- editor: the thumbnail, intro and outro ---- */
 /* While its fold is open the scene covers the video, which is paused and hidden until the fold closes.
    Kept to what macOS 11's WebKit draws: no :has(), inset, aspect-ratio or flex gap here. */
 .ed-scene { position:absolute; left:0; top:0; right:0; bottom:0; z-index:2; background:#000; cursor:default; }
@@ -799,3 +799,40 @@ button.ed-when.bad { border-color:var(--danger); }
 .sc-save { margin:0; padding:8px 14px; font-weight:650; background:var(--accent); border-color:transparent; color:var(--on-accent); }
 .sc-save:hover { background:var(--accent-hover); }
 .sc-fold [hidden] { display:none !important; }
+/* The intro and outro: the box the stage sits in, with the background video under it,
+   Play/Pause and a bar over it. While the preview plays on into the game, the game shows instead. */
+.sc-box { position:relative; }
+.sc-back { position:absolute; left:0; top:0; width:100%; height:100%; object-fit:cover; background:#000; }
+.sc-showing .sc-back { visibility:visible; }
+.sc-player { position:absolute; left:10px; right:10px; bottom:10px; z-index:3; display:flex; align-items:center;
+  padding:6px 10px 6px 6px; border-radius:10px; background:rgba(8,12,18,.72); color:#e8eef5; font-size:12px; }
+/* Out of the way of the scene: shown while the pointer is over the frame, or while paused. */
+.sc-player { opacity:0; transition:opacity var(--ease); }
+.player-frame:hover .sc-player, .sc-player.is-paused, .sc-player:focus-within { opacity:1; }
+.sc-player .sc-play { flex:none; margin:0 10px 0 0; padding:5px 12px; font-size:12.5px; font-weight:600; color:#e8eef5;
+  background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.18); }
+.sc-player .sc-play:hover { background:rgba(255,255,255,.2); }
+.sc-bar { flex:1 1 auto; height:6px; border-radius:3px; background:rgba(255,255,255,.22); cursor:pointer; overflow:hidden; }
+.sc-bar > i { display:block; height:100%; width:0; background:var(--accent); }
+.sc-time { flex:none; margin-left:10px; font-variant-numeric:tabular-nums; color:rgba(232,238,245,.8); }
+.sc-ingame .ed-scene { background:transparent; }
+.sc-ingame .sc-box { visibility:hidden; }
+.sc-showing.sc-ingame #edVideo, .sc-showing.sc-ingame .ed-bug { visibility:visible; }
+.sc-showing.sc-ingame .sc-back { visibility:hidden; }
+.sc-designs.sc-two { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+.sc-designs small { display:block; margin-top:1px; font-size:11px; font-weight:400; color:var(--muted); }
+.sc-mini-teams { background:radial-gradient(circle at 50% 25%, #fff 7%, transparent 8%), radial-gradient(circle at 50% 75%, #fff 7%, transparent 8%),
+  linear-gradient(#2d0a3c 50%, #b3121f 50%); }
+.sc-mini-classic { background:radial-gradient(ellipse 16% 14% at 50% 46%, #fff 70%, transparent 74%),
+  radial-gradient(ellipse 50% 70% at 0 50%, #2d0a3c, transparent 70%), radial-gradient(ellipse 50% 70% at 100% 50%, #b3121f, transparent 70%), #07070b; }
+.sc-mini-bar { background:linear-gradient(90deg, #2d0a3c 0, #2d0a3c 6%, #0e0e12 6%, #0e0e12 94%, #b3121f 94%) 50% 50% / 84% 30% no-repeat,
+  radial-gradient(ellipse 60% 70% at 50% 50%, #26303d, #0b0f14); }
+.sc-mini-split { background:linear-gradient(#000, #000) 50% 50% / 30% 14% no-repeat, linear-gradient(#2d0a3c 50%, #b3121f 50%); }
+.sc-length { margin-top:12px; }
+.sc-length .seg-toggle, .sc-fold .ed-look .seg-toggle { grid-column:2 / 4; margin:0; }
+.sc-number { width:72px; margin:0; padding:6px 8px; font-size:13px; }
+.sc-fold .ed-look .sc-number + .caption { margin:0; }
+.sc-gone { margin:10px 0 0; color:var(--warn); }
+.sc-moment-note { margin:6px 0 0; }
+.sc-foot .sc-off { flex:1 1 auto; margin:0 12px 0 0; }
+.sc-foot .ed-reset { margin-left:auto; }
