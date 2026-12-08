@@ -56,6 +56,7 @@
   // Where a font's letters sit in a line box one font-size tall: how far to move the
   // words down so their capitals (baseline to cap height) are in the middle, and the
   // space either side of the words' own ink. Kept per font, size and words.
+  const finite = (n) => (Number.isFinite(n) ? n : 0);     // old WebKit may not measure these
   function ink(key, size, words) {
     const id = key + "/" + size + "/" + words;
     if (!inks[id]) {
@@ -63,9 +64,9 @@
       const box = pen.measureText(words), cap = pen.measureText("H").actualBoundingBoxAscent;
       const ascent = box.fontBoundingBoxAscent, descent = box.fontBoundingBoxDescent;
       inks[id] = {
-        down: (descent - ascent + cap) / 2,                         // the line box's middle minus the capitals' middle
-        left: -box.actualBoundingBoxLeft,                          // empty space before the first letter's ink
-        right: box.width - box.actualBoundingBoxRight,             // and after the last letter's
+        down: finite((descent - ascent + cap) / 2),                         // the line box's middle minus the capitals' middle
+        left: finite(-box.actualBoundingBoxLeft),                          // empty space before the first letter's ink
+        right: finite(box.width - box.actualBoundingBoxRight),             // and after the last letter's
       };
     }
     return inks[id];

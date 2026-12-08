@@ -19,6 +19,7 @@
       ["colours.info", "Date and ground", ""]],
     panel: [["panel.title", "Title line", ""], ["panel.headline", "Headline", "lines"], ["panel.info", "Match line", ""]],
   };
+  const FROM_TEAMS = ["colours.names"];     // lines whose words are the team names; the rest of the unnamed ones come from the Match tab
   const SAVE_AFTER = 150;          // ms of quiet before a change is saved, as the score bug's sliders
 
   const fold = document.querySelector('.sc-fold[data-scene="thumbnail"]');
@@ -236,6 +237,7 @@
         box.setAttribute("aria-label", `The ${label.toLowerCase()}'s words`);
         row.append(box);
       }
+      else row.append(node("span", "caption sc-from", FROM_TEAMS.includes(key) ? "From the teams" : "From the Match tab"));
       [font, color].concat(row.querySelector(".sc-words") || []).forEach((input) => { input.dataset.line = key; });
       return row;
     }));
@@ -379,7 +381,11 @@
     const id = ed.id;
     saveButton.disabled = true;
     say("Saving the thumbnail…");
-    await send();                  // the thumbnail is drawn from the edit as last saved
+    if (!(await send())) {         // the thumbnail is drawn from the edit as last saved: stop if that didn't save
+      saveButton.disabled = false;
+      note.hidden = true;          // the edit's own error is showing
+      return;
+    }
     let res;
     try { res = await api().save_thumbnail(id); } catch (e) { res = { ok: false, error: String(e) }; }
     if (!(res && res.ok)) {

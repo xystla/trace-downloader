@@ -52,6 +52,8 @@ THUMBNAIL = {
 # The values a setting may take, by its name, where it is not free.
 CHOICES = {"design": THUMB_DESIGNS, "pattern": PATTERNS, "shape": SHAPES, "font": FONTS,
            "background": ("picture", "drawn"), "centre": ("black", "picture"), "right": ("picture", "frame")}
+# What a kept file is called: twelve hex digits and one of the endings keep_media allows.
+KEPT_NAME = re.compile(r"[0-9a-f]{12}\.(png|jpe?g|webp|mp4|mov|m4v|mp3|m4a|aac|wav)")
 RANGES = {"zoom": (1.0, 2.0), "x": (0, 100), "y": (0, 100)}     # a picture's settings
 COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 
@@ -100,7 +102,7 @@ def _clean(raw, template, key: str = ""):
         number = _number(raw)
         return template if number is None else min(high, max(low, number))
     if key == "file":
-        return raw if isinstance(raw, str) and 0 < len(raw) <= 200 and "/" not in raw and "\\" not in raw else template
+        return raw if isinstance(raw, str) and KEPT_NAME.fullmatch(raw) else template
     if key == "frame_t":
         number = _number(raw)
         return template if number is None or number < 0 else number

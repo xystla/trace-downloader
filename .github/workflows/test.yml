@@ -30,3 +30,4 @@ jobs:
           node-version: "22"
       - run: node --check gui/web/app.js
       - run: node --check gui/web/editor-scenes.js
+      - run: node --check gui/web/scenes/scenes.js

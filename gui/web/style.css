@@ -780,6 +780,7 @@ button.ed-when.bad { border-color:var(--danger); }
 .sc-text { display:grid; grid-template-columns:auto minmax(0, 1fr) 112px 36px; grid-gap:6px 8px; align-items:center; padding:4px 0; font-size:13px; }
 .sc-text select { width:100%; margin:0; padding:6px 24px 6px 8px; font-size:12px; background-position:right 7px center; }
 .sc-text.off .sc-label, .sc-text :disabled { opacity:.45; }
+.sc-text .sc-from { grid-column:2 / 5; margin:0; }
 .sc-text .sc-words { grid-column:2 / 5; }
 .sc-texts input[type=text], .sc-texts textarea { width:100%; margin:0; padding:6px 8px; font:inherit; font-size:13px; box-sizing:border-box; }
 .sc-texts textarea { resize:vertical; min-height:52px; }

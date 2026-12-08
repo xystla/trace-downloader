@@ -3158,6 +3158,7 @@ async function edSave() {
   Object.assign(ed, { project: res.project, segments: res.segments, problems: res.problems, layout: res.layout || ed.layout });
   if (sent) edHistory.last = JSON.stringify(ed.project.marks);      // as the app tidied them, so only a real change counts as one
   edRender();
+  return true;
 }
 
 // The game picker heads the side column while that column is beside the video.

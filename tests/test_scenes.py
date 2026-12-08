@@ -31,12 +31,12 @@ def test_match_details_are_short_text_and_unknown_keys_go():
 def test_a_good_thumbnail_is_kept_as_it_is():
     t = scenes.clean_thumbnail({"design": "panel", "pattern": "zigzag", "gradient": True,
                                 "crests": {"home": True}, "bubbles": {"shape": "outline", "show": {"date": False}},
-                                "panel": {"right": "frame", "frame_t": 12.5, "picture": {"file": "me.jpg", "zoom": 1.5, "x": 10, "y": 90}}})
+                                "panel": {"right": "frame", "frame_t": 12.5, "picture": {"file": "0123456789ab.jpg", "zoom": 1.5, "x": 10, "y": 90}}})
     assert t["design"] == "panel" and t["pattern"] == "zigzag" and t["gradient"] is True
     assert t["crests"] == {"home": True, "away": False}
     assert t["bubbles"]["shape"] == "outline" and t["bubbles"]["show"] == {"date": False, "kickoff": True, "ground": True}
     assert t["panel"]["right"] == "frame" and t["panel"]["frame_t"] == 12.5
-    assert t["panel"]["picture"] == {"file": "me.jpg", "zoom": 1.5, "x": 10, "y": 90}
+    assert t["panel"]["picture"] == {"file": "0123456789ab.jpg", "zoom": 1.5, "x": 10, "y": 90}
 
 
 def test_a_game_date_reads_the_way_people_say_it():
