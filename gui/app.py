@@ -471,6 +471,51 @@ class Api:
         _, error = self._for_game(game_id, lambda g: self._w().edit_crest(g.id, g.date, g.opponent, which, None))
         return {"ok": False, "error": error} if error else {"ok": True}
 
+    _SCENE_FILES = {"picture": "Pictures (*.png;*.jpg;*.jpeg;*.webp)", "video": "Videos (*.mp4;*.mov;*.m4v)",
+                    "music": "Music (*.mp3;*.m4a;*.aac;*.wav)"}
+
+    def _ask_for_file(self, game_id, file_types):
+        """The file the person picks: (path, None), or (None, the answer to give back) if cancelled or it failed."""
+        if not self._game_cache.get(game_id) or not self._window:
+            return None, {"ok": False}
+        kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None)
+        if kind is None:
+            kind = webview.OPEN_DIALOG
+        try:
+            chosen = self._window.create_file_dialog(kind, allow_multiple=False, file_types=file_types)
+        except Exception as e:
+            return None, {"ok": False, "error": str(e)}
+        if not chosen:
+            return None, {"ok": False}  # cancelled
+        return (chosen if isinstance(chosen, str) else chosen[0]), None
+
+    def pick_scene_file(self, game_id, kind):
+        """Ask for a picture, video or song for the thumbnail, intro or outro, and keep it."""
+        if kind not in self._SCENE_FILES:
+            return {"ok": False, "error": "unknown file kind"}
+        source, answer = self._ask_for_file(game_id, (self._SCENE_FILES[kind],))
+        if answer:
+            return answer
+        name, error = self._for_game(game_id, lambda g: self._w().keep_media(source, kind))
+        return {"ok": False, "error": error} if error else {"ok": True, "name": name}
+
+    def pick_scene_crest(self, game_id, side):
+        """Ask for a picture and keep it as the thumbnail's crest for a team ("home" or "away")."""
+        if side not in ("home", "away"):
+            return {"ok": False, "error": "unknown crest"}
+        source, answer = self._ask_for_file(game_id, (self._SCENE_FILES["picture"],))
+        if answer:
+            return answer
+        _, error = self._for_game(game_id, lambda g: self._w().edit_scene_crest(g.id, g.date, g.opponent, side, source))
+        return {"ok": False, "error": error} if error else {"ok": True}
+
+    def clear_scene_crest(self, game_id, side):
+        """Take the thumbnail's crest for a team off."""
+        if side not in ("home", "away"):
+            return {"ok": False, "error": "unknown crest"}
+        _, error = self._for_game(game_id, lambda g: self._w().edit_scene_crest(g.id, g.date, g.opponent, side, None))
+        return {"ok": False, "error": error} if error else {"ok": True}
+
     def bug_plate(self, home, away, home_score, away_score, bug=None, game_id=None, crests=None):
         """The score bug (without its clock digits) for a score, for the page's preview."""
         teams = edit.clean({"home": home, "away": away, "bug": bug, "crests": crests})

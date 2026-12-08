@@ -55,3 +55,15 @@ def test_only_registered_files_are_served(server, tmp_path):
     with pytest.raises(urllib.error.HTTPError) as err:
         _get(url)                                               # the file was moved or deleted
     assert err.value.code == 404
+
+
+def test_files_are_served_with_their_own_type(server, tmp_path):
+    song = tmp_path / "song.m4a"
+    song.write_bytes(b"abc")
+    photo = tmp_path / "photo.JPG"
+    photo.write_bytes(b"abc")
+    other = tmp_path / "thing.bin"
+    other.write_bytes(b"abc")
+    assert _get(server.url_for(song)).headers["Content-Type"] == "audio/mp4"
+    assert _get(server.url_for(photo)).headers["Content-Type"] == "image/jpeg"
+    assert _get(server.url_for(other)).headers["Content-Type"] == "application/octet-stream"

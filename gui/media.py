@@ -13,6 +13,9 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 
 _CHUNK = 256 * 1024
+_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
+          ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime",
+          ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav"}
 
 
 class MediaServer:
@@ -62,7 +65,7 @@ class MediaServer:
                     self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
                 else:
                     self.send_response(200)
-                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Content-Type", _TYPES.get(path.suffix.lower(), "application/octet-stream"))
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Length", str(end - start + 1))
                 self.end_headers()

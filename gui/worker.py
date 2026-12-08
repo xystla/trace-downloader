@@ -1,7 +1,10 @@
 import json
 import logging
+import hashlib
 import queue
 import re
+import shutil
+import subprocess
 import threading
 import time
 from concurrent.futures import Future
@@ -17,6 +20,7 @@ from trace_grabber import analytics, edit, export, found, highlights, library, p
 from trace_grabber.analytics_sync import AnalyticsResult
 from trace_grabber import paths, platform_tasks
 from trace_grabber.platform_tasks import keep_awake
+from trace_grabber import tools
 from trace_grabber.session import (is_logged_in, login_status, api_logged_in,
                                     discover_teams, cookie_headers)
 from trace_grabber.games import list_games
@@ -345,12 +349,69 @@ class Worker:
         root = self._folders(game_id, date, opponent).root
         if source:
             kept = edit.set_crest(root, which, source)
-            if which != "away":
+            if which not in ("away", "thumb-away"):
                 self._write(self._kept_crest(which), kept.read_bytes())
         else:
             edit.remove_crest(root, which)
-            if which != "away":
+            if which not in ("away", "thumb-away"):
                 self._kept_crest(which).unlink(missing_ok=True)
+
+    def edit_scene_crest(self, game_id, date, opponent, side, source):
+        """Set the thumbnail's own picture for a team ("home" or "away"), or with no
+        file take it off. Yours is kept for later games as well."""
+        self.edit_crest(game_id, date, opponent, "thumb-" + side, source)
+
+    _MEDIA = {"picture": (".png", ".jpg", ".jpeg", ".webp"), "video": (".mp4", ".mov", ".m4v"),
+              "music": (".mp3", ".m4a", ".aac", ".wav")}
+
+    def keep_media(self, source, kind):
+        """Copy a picked picture, video or song into the app's own folder (once, however
+        often it is picked) and answer the name it is kept under."""
+        source = Path(source)
+        ext = source.suffix.lower()
+        if ext not in self._MEDIA.get(kind, ()):
+            raise RuntimeError("TraceDown can't use that file. Pick a " + {
+                "picture": "PNG, JPEG or WebP picture.", "video": "MP4 or MOV video.",
+                "music": "MP3, M4A, AAC or WAV song."}.get(kind, "different file."))
+        try:
+            digest = hashlib.sha1()
+            with open(source, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    digest.update(chunk)
+            name = f"{digest.hexdigest()[:12]}{ext}"
+            dest = DATA / "edit_media" / name
+            if not dest.is_file():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                part = dest.with_suffix(".part")
+                shutil.copyfile(source, part)
+                part.replace(dest)
+        except OSError:
+            raise RuntimeError("TraceDown can't read that file.") from None
+        return name
+
+    def media_path(self, name):
+        """Where a kept file is, or None for a name that isn't one (or isn't there)."""
+        name = str(name or "")
+        if not name or "/" in name or "\\" in name or name.startswith("."):
+            return None
+        path = DATA / "edit_media" / name
+        return path if path.is_file() else None
+
+    def edit_frame(self, game_id, date, opponent, t):
+        """One picture from the game at recording time `t` seconds, kept as Edit/frame.jpg."""
+        files = self._edit_files(game_id, date, opponent)
+        lengths = [export.video_info(f)["duration"] for f in files]
+        found = export.pieces([(t, t + 0.1)], list(zip(files, lengths)))
+        if not found:
+            raise RuntimeError("That moment isn't in the video.")
+        piece = found[0]
+        dest = self._folders(game_id, date, opponent).root / edit.FOLDER / "frame.jpg"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with tools.complete_or_nothing(dest) as part:
+            subprocess.run([tools.ffmpeg_path(), "-hide_banner", "-ss", f"{piece.start:.3f}", "-i", str(piece.path),
+                            "-frames:v", "1", "-q:v", "2", "-y", str(part)],
+                           capture_output=True, text=True, **tools.subprocess_flags())
+        return dest
 
     def edit_crest_images(self, game_id, date, opponent, shown):
         """The pictures for the crests `shown` asks for, for drawing the score bug."""
@@ -380,9 +441,19 @@ class Worker:
                         project["crests"][which] = True
                     except RuntimeError:
                         pass
+            # ...and your thumbnail crest.
+            if self._kept_crest("thumb-home").is_file():
+                try:
+                    edit.set_crest(root, "thumb-home", self._kept_crest("thumb-home"))
+                    project["thumbnail"]["crests"]["home"] = True
+                except RuntimeError:
+                    pass
         # A crest whose picture has gone isn't shown.
         for which in edit.CRESTS:
             project["crests"][which] = project["crests"][which] and edit.crest_path(root, which).is_file()
+        for side in ("home", "away"):
+            crests = project["thumbnail"]["crests"]
+            crests[side] = crests[side] and edit.crest_path(root, "thumb-" + side).is_file()
         return {"project": project, "files": files, "durations": [info["duration"] for info in infos],
                 "height": infos[0]["height"]}
 

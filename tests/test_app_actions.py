@@ -1365,3 +1365,40 @@ def test_suggesting_marks_says_why_when_there_is_nothing_to_go_on(editor):
     assert editor.edit_suggest("t-1") == {
         "ok": False, "error": "Couldn't work out the marks: Download the full game first: the editor works on the saved video."}
     assert editor.edit_suggest("nope")["error"] == "Couldn't work out the marks: game not found"
+
+
+def test_picking_a_scene_file_keeps_it_and_answers_its_name(editor):
+    kept = []
+    editor._worker.keep_media = lambda source, kind: kept.append((source, kind)) or "abc123abc123.png"
+    asked = _picker(editor, ("/Users/me/Pictures/ground.png",))
+    assert editor.pick_scene_file("t-1", "picture") == {"ok": True, "name": "abc123abc123.png"}
+    assert kept == [("/Users/me/Pictures/ground.png", "picture")]
+    assert asked[0]["allow_multiple"] is False and "jpeg" in asked[0]["file_types"][0].lower()
+    _picker(editor, ("/Users/me/Music/song.mp3",))
+    editor.pick_scene_file("t-1", "music")
+    assert kept[-1][1] == "music"
+    assert editor.pick_scene_file("t-1", "poster") == {"ok": False, "error": "unknown file kind"}
+
+    def refuse(source, kind):
+        raise RuntimeError("TraceDown can't use that file. Try a PNG or JPEG.")
+    editor._worker.keep_media = refuse
+    assert editor.pick_scene_file("t-1", "picture") == {"ok": False, "error": "TraceDown can't use that file. Try a PNG or JPEG."}
+
+
+def test_cancelling_the_picker_changes_nothing(editor):
+    kept = []
+    editor._worker.keep_media = lambda source, kind: kept.append(source)
+    _picker(editor, None)
+    assert editor.pick_scene_file("t-1", "video") == {"ok": False} and kept == []
+
+
+def test_a_scene_crest_is_picked_and_cleared_for_a_side(editor):
+    given = []
+    editor._worker.edit_scene_crest = lambda game_id, date, opponent, side, source: given.append((game_id, side, source))
+    _picker(editor, ("/Users/me/Pictures/badge.png",))
+    assert editor.pick_scene_crest("t-1", "away") == {"ok": True}
+    assert given == [("t-1", "away", "/Users/me/Pictures/badge.png")]
+    assert editor.pick_scene_crest("t-1", "left") == {"ok": False, "error": "unknown crest"}
+    assert editor.clear_scene_crest("t-1", "home") == {"ok": True} and given[-1] == ("t-1", "home", None)
+    _picker(editor, None)
+    assert editor.pick_scene_crest("t-1", "home") == {"ok": False} and len(given) == 2

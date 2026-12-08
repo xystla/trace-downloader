@@ -191,3 +191,8 @@ def test_an_edit_keeps_its_thumbnail_through_a_save_and_a_load(tmp_path):
     assert saved["thumbnail"]["design"] == "colours"
     assert edit.load(tmp_path)["thumbnail"] == saved["thumbnail"]
     assert edit.load(tmp_path)["thumbnail"]["match"]["title"] == "Cup final"
+
+
+def test_a_thumbnail_crest_is_kept_beside_the_edit(tmp_path):
+    assert edit.crest_path(tmp_path, "thumb-away") == tmp_path / "Edit" / "crest-thumb-away.png"
+    assert edit.SCENE_CRESTS == ("thumb-home", "thumb-away")

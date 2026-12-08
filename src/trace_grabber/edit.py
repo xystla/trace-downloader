@@ -50,6 +50,7 @@ def _team(team, side: str) -> dict:
 
 
 CRESTS = ("home", "away", "league")                 # the crests an edit can show
+SCENE_CRESTS = ("thumb-home", "thumb-away")         # the thumbnail's own pictures for the two teams
 CREST_SIZE = 512                                    # a crest is kept no bigger than this on its longer side
 GRADE = ("exposure", "contrast", "saturation")      # each from -100 to 100; 0 leaves the picture alone
 
@@ -130,7 +131,7 @@ def delete_look(path, name) -> list:
 
 def crest_path(game_root, which: str) -> Path:
     """Where a game's crest is kept: beside its edit."""
-    if which not in CRESTS:
+    if which not in CRESTS and which not in SCENE_CRESTS:
         raise ValueError(which)
     return Path(game_root) / FOLDER / f"crest-{which}.png"
 

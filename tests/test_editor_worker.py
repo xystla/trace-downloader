@@ -289,3 +289,62 @@ def test_an_edit_saved_before_this_change_opens_with_the_default_thumbnail(ed):
     (ed.game_root / "Edit").mkdir(parents=True)
     (ed.game_root / "Edit" / "edit.json").write_text(json.dumps({"home": {"name": "Tiger Sharks"}}), encoding="utf-8")
     assert ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]["thumbnail"] == scenes.THUMBNAIL
+
+
+def test_a_picked_file_is_kept_once_in_the_data_folder(ed, tmp_path):
+    song = tmp_path / "Goal Song.MP3"
+    song.write_bytes(b"la la la")
+    name = ed.keep_media(str(song), "music")
+    assert name.endswith(".mp3") and len(name.split(".")[0]) == 12
+    assert ed.keep_media(str(song), "music") == name
+    assert [p.name for p in (ed.data / "edit_media").iterdir()] == [name]
+    assert ed.media_path(name) == ed.data / "edit_media" / name
+    exe = tmp_path / "virus.exe"
+    exe.write_bytes(b"x")
+    with pytest.raises(RuntimeError, match="TraceDown can't use that file"):
+        ed.keep_media(str(exe), "picture")
+    with pytest.raises(RuntimeError):
+        ed.keep_media(str(song), "video")                         # a song isn't a video
+    for bad in ("../x", "a/b.mp3", "a\\b.mp3", ".", "..", ".hidden", "gone.mp3"):
+        assert ed.media_path(bad) is None
+
+
+def test_your_thumbnail_crest_follows_you_to_the_next_game(ed, tmp_path):
+    _video(ed, "2026-09-22_vs-rivals.mp4")
+    for folder in ("2026-09-29_vs-united", "2026-10-06_vs-athletic"):
+        full = ed.root / folder / "Full Game"
+        full.mkdir(parents=True)
+        (full / f"{folder}.mp4").write_bytes(b"x")
+    project = ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]
+    ed.edit_scene_crest(*ed.args, "home", _picture(tmp_path / "us.png"))
+    ed.edit_scene_crest(*ed.args, "away", _picture(tmp_path / "them.png"))
+    assert (ed.game_root / "Edit" / "crest-thumb-home.png").exists()
+    assert (ed.game_root / "Edit" / "crest-thumb-away.png").exists()
+    project["thumbnail"]["crests"] = {"home": True, "away": True}
+    ed.edit_save(*ed.args, project)
+    fresh = ed.edit_open("demo-8", "2026-09-29", "United", "Tiger Sharks", "United")["project"]["thumbnail"]["crests"]
+    assert fresh == {"home": True, "away": False}
+    assert (ed.root / "2026-09-29_vs-united" / "Edit" / "crest-thumb-home.png").exists()
+    # A thumbnail crest whose picture has gone isn't shown.
+    (ed.game_root / "Edit" / "crest-thumb-away.png").unlink()
+    assert ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]["thumbnail"]["crests"] == {"home": True, "away": False}
+    # Taking it off forgets it for later games too.
+    ed.edit_scene_crest("demo-8", "2026-09-29", "United", "home", None)
+    assert not (ed.data / "edit_crests" / "demo-thumb-home.png").exists()
+    assert ed.edit_open("demo-9", "2026-10-06", "Athletic", "Tiger Sharks", "Athletic")["project"]["thumbnail"]["crests"] == {"home": False, "away": False}
+
+
+def test_a_frame_from_the_second_half_is_read_from_the_second_file(ed, monkeypatch):
+    _video(ed, "2026-09-22_vs-rivals_half1.mp4", "2026-09-22_vs-rivals_half2.mp4")
+    commands = []
+    def run(cmd, **kwargs):
+        commands.append(cmd)
+        Path(cmd[-1]).write_bytes(b"jpeg")
+        return SimpleNamespace(returncode=0, stderr="")
+    monkeypatch.setattr(ed.module.subprocess, "run", run)
+    frame = ed.edit_frame(*ed.args, 1600.0)
+    assert frame == ed.game_root / "Edit" / "frame.jpg" and frame.read_bytes() == b"jpeg"
+    command = commands[0]
+    assert command[command.index("-ss") + 1] == "100.000"
+    assert any("_half2" in part for part in command)
+    assert not list((ed.game_root / "Edit").glob("*.part*"))
