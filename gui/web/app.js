@@ -585,6 +585,7 @@ function setEdFocus(on) {
   b.classList.toggle("on", on);
   b.setAttribute("aria-pressed", String(on));
   edPlacePicker();
+  if (window.edScenes) edScenes.opened(null);                  // the side column is hidden: the game shows, not the thumbnail
   if (!document.querySelector(".player-frame.is-full")) setWindowFull(on);
 }
 

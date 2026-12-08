@@ -16,6 +16,8 @@
 .td-stage.td-transparent,.td-transparent .td-scene{background:transparent}
 .td-scene{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden}
 .td-full{position:absolute;left:0;top:0;right:0;bottom:0}
+/* A page's own font for everything (the Editor's) mustn't reach the scene's words. */
+.td-stage *{font-family:inherit}
 .td-line{white-space:nowrap}
 
 /* A picture: object-position and transform-origin are its focal point, the transform its zoom. */

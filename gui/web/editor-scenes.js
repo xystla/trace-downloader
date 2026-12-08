@@ -80,7 +80,8 @@
   // Change the thumbnail's settings: the preview follows at once, the save a moment later.
   function change(fn) {
     const s = settings();
-    if (!s) return;
+    if (!s || !s.texts) return;        // just reset: nothing to change until the app answers with the settings
+    say("");
     fn(s);
     rev += 1;
     local = JSON.stringify(s);
@@ -310,13 +311,15 @@
   fold.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.dataset.tab) { tab = b.dataset.tab; controls(); return; }
+    const s = settings();
+    if (!s || !s.texts) return;
     if (b.parentNode.classList.contains("sc-designs")) change((s) => { s.design = b.dataset.value; });
-    else if (b.dataset.tab) { tab = b.dataset.tab; controls(); }
     else if (b.dataset.value && b.parentNode.dataset.set) {
       const path = b.parentNode.dataset.set;
       change((s) => put(s, path, b.dataset.value));
       // A frame from the game: the one at the playhead, unless one was chosen before.
-      if (path === "panel.right" && b.dataset.value === "frame" && settings().panel.frame_t == null) grabFrame();
+      if (path === "panel.right" && b.dataset.value === "frame" && s.panel.frame_t == null) grabFrame();
     } else if (b.dataset.unset) {
       const side = b.dataset.unset.split(".")[1];
       change((s) => { s.teams[side].color = null; s.teams[side].color2 = null; });
@@ -438,10 +441,12 @@
   }
 
   // A fold was opened or closed (or null: look again): the scene of an open scene fold covers the video.
+  // Not in the Fullscreen Editor, where the folds are hidden: the game shows there.
   function opened(changed) {
     const open = Array.prototype.filter.call(document.querySelectorAll(".sc-fold"), (f) => f.open);
     let kind = null;
-    if (changed && changed.open && changed.dataset.scene) kind = changed.dataset.scene;
+    if (edFocus) kind = null;
+    else if (changed && changed.open && changed.dataset.scene) kind = changed.dataset.scene;
     else if (open.some((f) => f.dataset.scene === showing)) kind = showing;
     else if (open.length) kind = open[0].dataset.scene;
     show(kind);
