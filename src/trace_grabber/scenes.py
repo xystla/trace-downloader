@@ -51,7 +51,7 @@ THUMBNAIL = {
 
 # The values a setting may take, by its name, where it is not free.
 CHOICES = {"design": THUMB_DESIGNS, "pattern": PATTERNS, "shape": SHAPES, "font": FONTS,
-           "background": ("picture",), "centre": ("black", "picture"), "right": ("picture", "frame")}
+           "background": ("picture", "drawn"), "centre": ("black", "picture"), "right": ("picture", "frame")}
 RANGES = {"zoom": (1.0, 2.0), "x": (0, 100), "y": (0, 100)}     # a picture's settings
 COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 

@@ -71,3 +71,8 @@ def test_the_facts_are_the_teams_and_the_match():
 def test_an_edit_keeps_its_thumbnail_and_drops_unknown_keys():
     kept = edit.clean({"thumbnail": {"design": "panel", "junk": 1}})
     assert kept["thumbnail"]["design"] == "panel" and "junk" not in kept["thumbnail"]
+
+
+def test_the_floodlights_background_is_a_picture_or_the_drawn_glow():
+    assert scenes.clean_thumbnail({"floodlights": {"background": "drawn"}})["floodlights"]["background"] == "drawn"
+    assert scenes.clean_thumbnail({"floodlights": {"background": "video"}})["floodlights"]["background"] == "picture"
