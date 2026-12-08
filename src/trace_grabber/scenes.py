@@ -280,10 +280,12 @@ def carry_over(project: dict) -> dict:
     intro["teams"]["away"] = copy.deepcopy(INTRO["teams"]["away"])
     intro["texts"]["teams.away_line"] = copy.deepcopy(INTRO["texts"]["teams.away_line"])
     outro["teams"]["away"] = copy.deepcopy(OUTRO["teams"]["away"])
-    for scene, fallback in ((intro, "stadium"), (outro, "glow")):
-        scene["background"]["game_t"] = None
-        if scene["background"]["kind"] == "game":
-            scene["background"]["kind"] = fallback
+    for scene, template in ((intro, INTRO), (outro, OUTRO)):
+        bg, usual = scene["background"], template["background"]
+        bg["game_t"] = None
+        if bg["kind"] == "game":
+            # The usual background takes its place with its own look, not the clip's.
+            bg.update({key: usual[key] for key in ("kind", "start", "soft", "darken", "sound")})
     return {"thumbnail": clean_thumbnail(kept), "intro": clean_intro(intro), "outro": clean_outro(outro)}
 
 

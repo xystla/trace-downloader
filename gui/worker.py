@@ -1,4 +1,5 @@
 import copy
+import dataclasses
 import json
 import logging
 import hashlib
@@ -498,10 +499,17 @@ class Worker:
         root = self._folders(game_id, date, opponent).root
         before = edit.load(root)
         kept = edit.save(root, project)
-        # The thumbnail look is remembered only when this save is where it was set: saving an
-        # older game (which holds the default) must not reset the look the next game starts with.
-        changed = before is None or before["thumbnail"] != kept["thumbnail"]
-        self._remember_team(kept["home"], kept["bug"], scenes.carry_over(kept) if changed else None)
+        # The thumbnail's, intro's and outro's look are each remembered only when this save is
+        # where it was set: saving an older game (which holds the defaults) must not reset the
+        # look the next game starts with, and the others stay as they were remembered.
+        carried = scenes.carry_over(kept)
+        was = None if before is None else scenes.carry_over(before)
+        changed = {kind: look for kind, look in carried.items() if was is None or was[kind] != look}
+        if changed:
+            remembered = self._remembered_team(".scenes")
+            remembered = remembered if isinstance(remembered, dict) else {}
+            changed = {kind: remembered[kind] for kind in carried if kind in remembered} | changed
+        self._remember_team(kept["home"], kept["bug"], changed or None)
         return kept
 
     @staticmethod
@@ -690,6 +698,9 @@ class Worker:
             for kind in made:
                 look = self._export_look(project, kind, files, durations)
                 background = scene_render.background_for(look, kind, files, durations, self.media_path)
+                if not sound and look["background"]["kind"] == "game":
+                    # Without sound the game's own sound is left out, a clip of it behind a scene too.
+                    background = dataclasses.replace(background, sound=0.0)
                 assets = self.scene_files(game_id, date, opponent, {**project, kind: look}, kind)
 
                 def drawn(n, _all, before=done):

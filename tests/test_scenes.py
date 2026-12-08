@@ -201,3 +201,16 @@ def test_the_thumbnails_picture_behind_an_intro_or_outro_keeps_its_framing(desig
         assert (framing["zoom"], framing["x"], framing["y"]) == (1.6, 30, 70)
     assert "thumb_picture" not in scenes.look(p, "thumbnail").get("background", {})
     assert "thumb_picture" not in p["intro"]["background"]          # worked out for the look, never kept
+
+
+def test_a_game_clip_that_carries_over_as_the_usual_background_has_its_usual_look():
+    p = edit.clean({"intro": {"background": {"kind": "game", "game_t": 90.0, "start": 7.0, "soft": False,
+                                             "darken": 40, "sound": "full"}},
+                    "outro": {"background": {"kind": "game", "game_t": 5.0, "start": 2.0, "soft": False,
+                                             "darken": 35, "sound": "low", "color": "#223344"}}})
+    kept = scenes.carry_over(p)
+    for kind, template in (("intro", scenes.INTRO), ("outro", scenes.OUTRO)):
+        bg, usual = kept[kind]["background"], template["background"]
+        assert {key: bg[key] for key in ("start", "soft", "darken", "sound")} == \
+            {key: usual[key] for key in ("start", "soft", "darken", "sound")}
+    assert kept["outro"]["background"]["color"] == "#223344"        # the glow's own colour is the person's

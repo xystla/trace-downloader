@@ -431,6 +431,51 @@ def test_changing_the_thumbnail_of_an_old_game_is_remembered(ed):
     assert fresh["thumbnail"]["design"] == "colours"
 
 
+def test_changing_only_the_intro_and_outro_is_remembered_for_the_next_game(ed):
+    _video(ed, "2026-09-22_vs-rivals.mp4")
+    _other_game(ed)
+    project = ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]
+    project["thumbnail"]["design"] = "panel"
+    project["marks"] = MARKS
+    ed.edit_save(*ed.args, project)
+    project["intro"].update(on=True, scene="teams", match={"title": "FINAL"})
+    project["intro"]["teams"]["away"]["color"] = "#00ff00"
+    ed.edit_save(*ed.args, project)
+    project["outro"].update(on=True, layout="split")       # a save that changes only Add outro and its layout
+    project["outro"]["teams"]["away"]["color"] = "#0000ff"
+    ed.edit_save(*ed.args, project)
+    fresh = ed.edit_open("demo-8", "2026-09-29", "United", "Tiger Sharks", "United")["project"]
+    assert fresh["thumbnail"]["design"] == "panel"
+    assert fresh["intro"]["on"] and fresh["intro"]["scene"] == "teams"
+    assert fresh["outro"]["on"] and fresh["outro"]["layout"] == "split"
+    # ...but not this match's parts: the opponent's colours and the intro's own title.
+    assert fresh["intro"]["match"] is None and fresh["intro"]["teams"]["away"]["color"] is None
+    assert fresh["outro"]["teams"]["away"]["color"] is None
+
+
+def test_saving_an_old_game_keeps_the_intro_and_outro_the_next_game_starts_with(ed):
+    _video(ed, "2026-09-22_vs-rivals.mp4")
+    _other_game(ed)
+    _other_game(ed, "2026-10-06_vs-athletic")
+    project = ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]
+    project["intro"].update(on=True, scene="teams")
+    project["outro"].update(on=True, layout="bar")
+    ed.edit_save(*ed.args, project)
+    # Game B has an edit from before intros and outros: it holds the defaults.
+    old = ed.root / "2026-09-29_vs-united" / "Edit"
+    old.mkdir(parents=True)
+    (old / "edit.json").write_text(json.dumps({"home": {"name": "Tiger Sharks"}}), encoding="utf-8")
+    b = ed.edit_open("demo-8", "2026-09-29", "United", "Tiger Sharks", "United")["project"]
+    assert not b["intro"]["on"] and not b["outro"]["on"]
+    b["marks"] = MARKS
+    b["thumbnail"]["design"] = "colours"                  # its thumbnail changes, so that one is remembered
+    ed.edit_save("demo-8", "2026-09-29", "United", b)
+    c = ed.edit_open("demo-9", "2026-10-06", "Athletic", "Tiger Sharks", "Athletic")["project"]
+    assert c["intro"]["on"] and c["intro"]["scene"] == "teams"
+    assert c["outro"]["on"] and c["outro"]["layout"] == "bar"
+    assert c["thumbnail"]["design"] == "colours"
+
+
 def test_only_a_name_the_app_kept_a_file_under_is_a_kept_file(ed, tmp_path):
     from trace_grabber import scenes
     pic = tmp_path / "pic.png"
@@ -605,6 +650,21 @@ def test_a_background_video_with_its_sound_on_is_heard_in_the_export(made, tmp_p
     made.export_edit(*made.args, "best")
     assert made.clips[0].background.path == made.data / "edit_media" / kept and made.clips[0].background.sound == 0.2
     assert made.joined[0].outro.sound is True
+
+
+def test_without_sound_a_clip_from_the_game_behind_a_scene_is_silent_but_a_video_is_not(made, tmp_path):
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"video")
+    kept = made.keep_media(str(clip), "video")
+    _with_scenes(made, intro={"on": True, "background": {"kind": "game", "game_t": 100.0, "sound": "full"}},
+                 outro={"on": True, "background": {"kind": "video", "file": kept, "sound": "low"}})
+    made.export_edit(*made.args, "best", sound=False)
+    intro, outro = made.clips
+    assert intro.background.path is not None and intro.background.sound == 0
+    assert made.joined[0].intro.sound is False
+    assert outro.background.sound == 0.2 and made.joined[0].outro.sound is True    # not the game's sound
+    made.export_edit(*made.args, "best")
+    assert made.clips[2].background.sound == 1.0 and made.joined[1].intro.sound is True
 
 
 def test_stop_during_the_intro_stops_the_export(made):
