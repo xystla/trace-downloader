@@ -10,6 +10,7 @@ import io
 import logging
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -224,6 +225,7 @@ def render_clip(kind, look, facts, assets, size: tuple[int, int], fps: float, le
         # rebuilding its filters for that (which loses a frame), ffmpeg converts such a
         # frame to the first frame's kind, so the first one always has alpha when it can need it.
         inputs = ["-reinit_filter", "0", "-f", "image2pipe", "-framerate", every, "-c:v", "png", "-i", "-"]
+        _stop_if(cancelled)
         if background.path is not None:
             info = export.video_info(background.path)
             start = background.start % info["duration"] if info["duration"] else 0.0
@@ -236,6 +238,7 @@ def render_clip(kind, look, facts, assets, size: tuple[int, int], fps: float, le
                 picture, behind = drawn
                 (work / "behind.png").write_bytes(picture)
                 inputs += ["-loop", "1", "-framerate", every, "-i", str(work / "behind.png")]
+        _stop_if(cancelled)
         renderer.show(kind, look, facts, page_assets, transparent=background.path is not None or behind is not None)
         graph = ";".join([_picture_graph(background, behind, size, every), _sound_graph(background, info, seconds)])
         cmd = [tools.ffmpeg_path(), "-y", "-hide_banner", "-loglevel", "error", *inputs,
@@ -254,7 +257,8 @@ def _picture_graph(background: Background, behind, size, every: str) -> str:
     width, height = size
     if background.path is not None:
         steps = [f"scale={width}:{height}:force_original_aspect_ratio=increase", f"crop={width}:{height}", "setsar=1",
-                 f"setpts=(PTS-STARTPTS)/{background.speed:g}", f"fps={every}"]
+                 f"setpts=(PTS-STARTPTS)/{background.speed:g}", f"fps={every}",
+                 "tpad=stop=-1:stop_mode=clone"]                  # a picture that ends early holds its last frame
         if background.blur:
             steps.append(f"gblur=sigma={background.blur * height / 1080:.3f}")
         if background.darken:
@@ -265,7 +269,9 @@ def _picture_graph(background: Background, behind, size, every: str) -> str:
         under = f"[1:v]{_push(behind, size, every)}setsar=1[bg]"
     else:
         return f"[0:v]{TO_VIDEO}[v]"
-    return f"{under};[bg][0:v]overlay=0:0:format=gbrp,{TO_VIDEO}[v]"
+    # What is behind never ends by itself (a looped still or video), so the scene's own
+    # frames decide when the clip does; older ffmpeg (6.0, which the app ships) waits forever otherwise.
+    return f"{under};[bg][0:v]overlay=0:0:format=gbrp:shortest=1,{TO_VIDEO}[v]"
 
 
 def _push(where: dict, size, every: str) -> str:
@@ -312,26 +318,50 @@ def with_alpha(png: bytes) -> bytes:
     return out.getvalue()
 
 
+def finishing_time(frames: int) -> float:
+    """How long ffmpeg may take, once every frame is in, before it is given up on."""
+    return 60.0 + frames * 0.5
+
+
+def _stop_if(cancelled) -> None:
+    if cancelled is not None and cancelled():
+        raise RuntimeError("Stopped.")
+
+
 def _pipe(renderer, cmd, frames: int, every: float, log: Path, progress_cb, cancelled, kind) -> None:
-    """Draw each frame and hand it to ffmpeg; stop it (and raise) on a cancel or a failure."""
+    """Draw each frame and hand it to ffmpeg, then wait for it to finish the clip; stop
+    it (and raise) on a cancel, a failure, or when it takes far too long to finish."""
     with open(log, "w", encoding="utf-8", errors="replace") as said:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=said,
                                 **tools.subprocess_flags())
         try:
-            for n in range(frames):
-                if cancelled is not None and cancelled():
-                    raise RuntimeError("Stopped.")
-                renderer.at(n / every)
-                picture = renderer.png()
-                proc.stdin.write(with_alpha(picture) if n == 0 and renderer.transparent else picture)
-                if progress_cb is not None:
-                    progress_cb(n + 1, frames)
-            proc.stdin.close()
-            code = proc.wait()
-        except BrokenPipeError:
-            code = proc.wait()
+            try:
+                for n in range(frames):
+                    _stop_if(cancelled)
+                    renderer.at(n / every)
+                    picture = renderer.png()
+                    proc.stdin.write(with_alpha(picture) if n == 0 and renderer.transparent else picture)
+                    if progress_cb is not None:
+                        progress_cb(n + 1, frames)
+                proc.stdin.close()
+            except OSError:                     # ffmpeg has stopped taking frames (BrokenPipeError; EINVAL on Windows)
+                pass
+            deadline = time.monotonic() + finishing_time(frames)
+            while True:
+                try:
+                    code = proc.wait(timeout=0.2)
+                    break
+                except subprocess.TimeoutExpired:
+                    _stop_if(cancelled)
+                    if time.monotonic() > deadline:
+                        LOG.info("%s: ffmpeg still running %.0f s after the last frame", kind, finishing_time(frames))
+                        raise RuntimeError(f"The {kind} took too long to finish.") from None
         finally:
             if proc.poll() is None:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
                 proc.kill()
                 proc.wait()
     if code != 0:
