@@ -1,4 +1,4 @@
-/* The scenes (thumbnail designs; later the intro and outro), drawn on a fixed
+/* The scenes (thumbnail designs, intro scenes and outro layouts), drawn on a fixed
    1920x1080 stage that is scaled to fit with a transform. Every size is in px on
    that stage (the mockups' 1cqw = 19.2px), and every rule starts with .td- so the
    Editor's page can load this sheet too. Kept to what macOS 11's WebKit draws:
@@ -42,8 +42,8 @@
 .td-floodlights{background:#071022}
 .td-floodlights .td-back-pic{position:absolute;left:-57.6px;top:-57.6px;right:-57.6px;bottom:-57.6px;overflow:hidden;
   -webkit-filter:blur(8.64px) brightness(.9);filter:blur(8.64px) brightness(.9)}
-.td-floodlights .td-drawn{background:radial-gradient(ellipse 30% 40% at 12% 0%,rgba(190,220,255,.85),transparent 70%),radial-gradient(ellipse 30% 40% at 88% 0%,rgba(190,220,255,.85),transparent 70%),radial-gradient(ellipse 80% 50% at 50% 115%,#1f7a3a,transparent 70%),linear-gradient(#0b1530,#071022 55%,#0d3a1e)}
-.td-floodlights .td-shade{background:radial-gradient(ellipse 70% 60% at 50% 50%,rgba(0,0,0,.25),transparent 75%),linear-gradient(rgba(0,0,0,0) 60%,rgba(0,0,0,.35))}
+.td-drawn{background:radial-gradient(ellipse 30% 40% at 12% 0%,rgba(190,220,255,.85),transparent 70%),radial-gradient(ellipse 30% 40% at 88% 0%,rgba(190,220,255,.85),transparent 70%),radial-gradient(ellipse 80% 50% at 50% 115%,#1f7a3a,transparent 70%),linear-gradient(#0b1530,#071022 55%,#0d3a1e)}
+.td-floodlights .td-shade,.td-vsscene .td-shade{background:radial-gradient(ellipse 70% 60% at 50% 50%,rgba(0,0,0,.25),transparent 75%),linear-gradient(rgba(0,0,0,0) 60%,rgba(0,0,0,.35))}
 .td-floodlights .td-title{position:absolute;top:57.6px;left:57.6px;right:57.6px;text-align:center;line-height:1;letter-spacing:.04em}
 .td-floodlights .td-vs{position:absolute;left:710.4px;width:499.2px;top:540px;-webkit-transform:translateY(-50%);transform:translateY(-50%);text-align:center;line-height:1}
 .td-floodlights .td-bubbles{left:57.6px;right:57.6px;bottom:67.2px}
@@ -78,3 +78,97 @@
 .td-panel .td-title{line-height:1;letter-spacing:.25em}
 .td-panel .td-headline{line-height:.92;margin-top:19.2px;white-space:pre}
 .td-panel .td-info{line-height:1.4;opacity:.8;margin-top:28.8px}
+
+/* What goes behind an intro or outro: reaches past the edges so soft focus has no rim. */
+.td-back{position:absolute;left:-57.6px;top:-57.6px;right:-57.6px;bottom:-57.6px;overflow:hidden;-webkit-transform-origin:50% 20%;transform-origin:50% 20%}
+.td-thumb-pic{-webkit-transform:scale(1.25);transform:scale(1.25);-webkit-transform-origin:50% 20%;transform-origin:50% 20%}
+/* A pattern wider than the frame so it can drift. */
+.td-drift{position:absolute;top:0;bottom:0;left:-576px;right:-576px}
+
+/* Intro: Teams. Two bands, each with its name on the left, crest in the middle and short line on the right. */
+.td-band{position:absolute;left:0;width:1920px;height:540px;overflow:hidden}
+.td-band-home{top:0}
+.td-band-away{top:540px}
+.td-sweep{position:absolute;top:0;bottom:0;left:-864px;width:864px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent)}
+.td-band-name,.td-band-line{position:absolute;top:50%;margin-top:-.5em;width:640px;line-height:1}
+.td-band-name{left:115.2px}
+.td-band-line{right:115.2px;text-align:right}
+.td-teams .td-crest{left:806.4px;top:87.6px;width:307.2px;height:364.8px;
+  -webkit-filter:drop-shadow(0 19.2px 38.4px rgba(0,0,0,.5));filter:drop-shadow(0 19.2px 38.4px rgba(0,0,0,.5))}
+
+/* Intro: Match-up (the Floodlights thumbnail, moving). */
+.td-vsscene .td-title{position:absolute;top:57.6px;left:57.6px;right:57.6px;display:-webkit-flex;display:flex;-webkit-justify-content:center;justify-content:center;
+  line-height:1;letter-spacing:.04em;z-index:3}
+.td-vsscene .td-crest-home{left:13%;top:26%;width:24%;height:46%}
+.td-vsscene .td-crest-away{right:13%;top:26%;width:24%;height:46%}
+.td-vsscene .td-bubbles{left:57.6px;right:57.6px;bottom:67.2px;z-index:3}
+
+/* VS in its eight styles. --td-vs-s is its size (0.8, 1 or 1.25); fill, a lighter fill and ring are colours. */
+.td-versus{position:absolute;left:50%;top:50%;z-index:2;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;
+  -webkit-justify-content:center;justify-content:center;width:calc(211.2px*var(--td-vs-s));height:calc(211.2px*var(--td-vs-s));
+  border:7.68px solid transparent;text-shadow:0 7.68px 19.2px rgba(0,0,0,.6)}
+.td-versus-words{-webkit-flex:none;flex:none;min-width:0;line-height:1}
+.td-versus-circle{border-radius:50%;border-color:var(--td-vs-ring);background:radial-gradient(var(--td-vs-light),var(--td-vs-fill));text-shadow:none}
+.td-versus-diamond:before{content:"";position:absolute;left:12%;top:12%;right:12%;bottom:12%;z-index:-1;border:7.68px solid var(--td-vs-ring);
+  background:radial-gradient(var(--td-vs-light),var(--td-vs-fill));-webkit-transform:rotate(45deg);transform:rotate(45deg)}
+.td-versus-shield:before,.td-versus-shield:after{content:"";position:absolute;z-index:-1;
+  -webkit-clip-path:polygon(50% 0,100% 14%,100% 55%,50% 100%,0 55%,0 14%);clip-path:polygon(50% 0,100% 14%,100% 55%,50% 100%,0 55%,0 14%)}
+.td-versus-shield:before{top:-6%;left:4%;right:4%;bottom:-16%;background:var(--td-vs-ring)}
+.td-versus-shield:after{top:-1%;left:8.5%;right:8.5%;bottom:-10%;background:linear-gradient(var(--td-vs-light),var(--td-vs-fill))}
+.td-versus-slash{width:auto;height:auto}
+.td-versus-slash .td-versus-words{letter-spacing:.55em;padding-left:.55em}
+.td-versus-slash:after{content:"";position:absolute;left:50%;top:50%;width:11.52px;height:calc(230.4px*var(--td-vs-s));background:var(--td-vs-ring);
+  -webkit-transform:translate(-50%,-50%) rotate(20deg);transform:translate(-50%,-50%) rotate(20deg)}
+.td-versus-lines:before,.td-versus-lines:after{content:"";position:absolute;left:50%;width:6.72px;height:calc(192px*var(--td-vs-s));
+  -webkit-transform:translateX(-50%);transform:translateX(-50%)}
+.td-versus-lines:before{bottom:85%;background:linear-gradient(transparent,var(--td-vs-ring))}
+.td-versus-lines:after{top:85%;background:linear-gradient(var(--td-vs-ring),transparent)}
+.td-versus-stripe:before{content:"";position:absolute;left:50%;top:50%;z-index:-1;width:calc(230.4px*var(--td-vs-s));height:1536px;background:var(--td-vs-fill);
+  box-shadow:-9.6px 0 0 var(--td-vs-ring),9.6px 0 0 var(--td-vs-ring),0 0 76.8px rgba(0,0,0,.6);
+  -webkit-transform:translate(-50%,-50%) skewX(-12deg);transform:translate(-50%,-50%) skewX(-12deg)}
+.td-versus-badge{width:auto;height:auto;padding:calc(19.2px*var(--td-vs-s)) calc(46.08px*var(--td-vs-s));background:var(--td-vs-fill);
+  border-radius:19.2px;border-color:var(--td-vs-ring);text-shadow:none}
+
+/* Outro: score in the middle (classic), the scoreboard bar, or split (one team per half). */
+.td-outro .td-top,.td-outro .td-score,.td-outro .td-goals,.td-outro .td-bottom{text-shadow:0 7.68px 30.72px rgba(0,0,0,.45);z-index:2}
+.td-top-box{position:absolute;top:115.2px;left:57.6px;right:57.6px;text-align:center;z-index:2}
+.td-outro .td-top{letter-spacing:.4em;line-height:1.2}
+.td-outro .td-score{position:absolute;line-height:1;white-space:nowrap}
+.td-score-line{left:50%;top:44%}
+.td-score-sep{margin:0 .2em}
+.td-outro .td-crest{top:24%;width:18%;height:38%;-webkit-filter:drop-shadow(0 19.2px 38.4px rgba(0,0,0,.5));filter:drop-shadow(0 19.2px 38.4px rgba(0,0,0,.5))}
+.td-outro .td-crest-home{left:9%}
+.td-outro .td-crest-away{right:9%}
+.td-goals{position:absolute;top:66%;width:30%;text-align:center}
+.td-goals-home{left:3%}
+.td-goals-away{right:3%}
+.td-goals-name{display:block;line-height:1.2;letter-spacing:.06em}
+.td-goals-min{display:block;line-height:1.6}
+.td-outro .td-bottom{position:absolute;bottom:76.8px;left:57.6px;right:57.6px;text-align:center;letter-spacing:.3em;line-height:1.2}
+.td-fade{background:#000;z-index:5}
+
+.td-plate{position:absolute;left:7%;width:1651.2px;top:34%;height:30%;border-radius:19.2px;box-shadow:0 19.2px 57.6px rgba(0,0,0,.5)}
+.td-lay-bar .td-top-box{top:172.8px}
+.td-lay-bar .td-crest{top:37%;height:24%;width:12%}
+.td-lay-bar .td-crest-home{left:10%}
+.td-lay-bar .td-crest-away{right:10%}
+.td-lay-bar .td-score-line{top:49%}
+.td-lay-bar .td-goals{top:39%;width:16%}
+.td-lay-bar .td-goals-home{left:23%;text-align:left}
+.td-lay-bar .td-goals-away{right:23%;text-align:right}
+
+.td-half{position:absolute;left:0;width:1920px;height:540px}
+.td-half-home{top:0}
+.td-half-away{top:540px}
+.td-lay-split .td-crest{width:13%;height:36%;left:7%}
+.td-lay-split .td-crest-home{top:7%}
+.td-lay-split .td-crest-away{top:57%;right:auto}
+.td-lay-split .td-goals{width:50%;left:23%;text-align:left}
+.td-lay-split .td-goals-home{top:14%}
+.td-lay-split .td-goals-away{top:64%;right:auto}
+.td-lay-split .td-score{right:7%}
+.td-lay-split .td-score-home{top:9%}
+.td-lay-split .td-score-away{top:59%}
+.td-lay-split .td-top-box{top:50%;left:50%;right:auto;max-width:1536px;-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);
+  background:#000;padding:19.2px 46.08px;z-index:3}
+.td-lay-split .td-bottom{bottom:30.72px}

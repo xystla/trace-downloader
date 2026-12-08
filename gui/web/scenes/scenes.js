@@ -1,5 +1,5 @@
-/* The scenes TraceDown draws over a game: for now the thumbnail's three designs
-   (the intro and outro join them later). Everything is drawn on a fixed 1920x1080
+/* The scenes TraceDown draws over a game: the thumbnail's three designs, the
+   intro's two scenes and the outro's three layouts. Everything is drawn on a fixed 1920x1080
    stage scaled to fit, so the Editor's preview (WebKit) and the saved picture
    (Chromium) come out the same. Any motion is worked out from the time alone, with
    no CSS animations, so a moment can be drawn exactly, however it was reached.
@@ -8,6 +8,7 @@
      stage.fit()                                   scale the stage to el's width
      stage.show(kind, look, facts, assets, opts)   draw a scene; resolves once fonts and pictures are in
      stage.at(t)                                   draw the moment t seconds in (the thumbnail has none)
+                                                   and seek a background video handed in as assets.video
      stage.length()                                the scene's length in seconds (0 for the thumbnail)
      stage.onPictureDrag(cb)                       cb(which, x, y) when a picture is dragged to a new spot */
 (function () {
@@ -165,11 +166,15 @@
   const TEAM_DOTS = [7.68, 8.64, 49.92];     // a dot's solid radius, its edge, and the space between dots
   const PANEL_DOTS = [6.72, 7.68, 46.08];
 
+  const THUMB_LINES = [19.2, 57.6];          // a slanted line's width, and the stripe it repeats in
+  const SCENE_LINES = [23.04, 69.12];
+
   // A pattern laid over a colour, as CSS background layers ("" for plain).
-  function pattern(kind, ink, dotInk, dots) {
+  function pattern(kind, ink, dotInk, dots, lines) {
+    lines = lines || THUMB_LINES;
     const zig = (angle, at) => "linear-gradient(" + angle + "deg," + ink + " 25%,transparent 25%) " + at + "/76.8px 76.8px";
     return ({
-      lines: "repeating-linear-gradient(100deg," + ink + " 0 19.2px,transparent 19.2px 57.6px)",
+      lines: "repeating-linear-gradient(100deg," + ink + " 0 " + lines[0] + "px,transparent " + lines[0] + "px " + lines[1] + "px)",
       plain: "",
       hoops: "repeating-linear-gradient(0deg," + ink + " 0 48px,transparent 48px 96px)",
       dots: "radial-gradient(" + dotInk + " " + dots[0] + "px,transparent " + dots[1] + "px) 0 0/" + dots[2] + "px " + dots[2] + "px",
@@ -328,12 +333,348 @@
     },
   };
 
+  // ---- time ---------------------------------------------------------------
+
+  // A CSS timing curve, cubic-bezier(x1, y1, x2, y2), as a function of progress 0 to 1.
+  function curve(x1, y1, x2, y2) {
+    const along = (a, b, s) => 3 * a * s * (1 - s) * (1 - s) + 3 * b * s * s * (1 - s) + s * s * s;
+    return p => {
+      if (p <= 0) return 0;
+      if (p >= 1) return 1;
+      let low = 0, high = 1, s = p;
+      for (let i = 0; i < 40; i++) {
+        s = (low + high) / 2;
+        if (along(x1, x2, s) < p) low = s; else high = s;
+      }
+      return along(y1, y2, s);
+    };
+  }
+
+  const EASE = curve(0.25, 0.1, 0.25, 1), EASE_OUT = curve(0, 0, 0.58, 1), EASE_IN_OUT = curve(0.42, 0, 0.58, 1);
+  const SLIDE = curve(0.2, 0.8, 0.2, 1), POP = curve(0.2, 0.9, 0.3, 1.3), VS_POP = curve(0.2, 0.9, 0.3, 1.4);
+
+  // How far along a move is at t: it starts `delay` seconds in and takes `secs`, shaped by its curve.
+  function step(t, delay, secs, shape) {
+    return (shape || EASE)(Math.min(1, Math.max(0, (t - delay) / secs)));
+  }
+
+  const mix = (a, b, k) => a + (b - a) * k;
+  const upTo1 = k => Math.min(1, Math.max(0, k));
+  const cycle = (t, secs) => (t % secs + secs) % secs / secs;      // how far through a repeating move
+
+  // A colour mixed toward white, as CSS color-mix() would (old WebKit has no color-mix).
+  function lighter(hex, amount) {
+    const n = parseInt(String(hex).slice(1), 16) || 0;
+    return "rgb(" + [n >> 16, n >> 8 & 255, n & 255].map(c => Math.round(c + (255 - c) * amount)).join(",") + ")";
+  }
+
+  // ---- what goes behind an intro or outro ---------------------------------
+
+  const VIDEOS = ["stadium", "video", "game"];      // backgrounds that are videos, laid under the stage
+
+  // A still behind a scene: the person's photo, the thumbnail's picture or a frame (the stadium with none).
+  function still(url) {
+    const img = h("img", "td-pic");
+    img.alt = "";
+    img.draggable = false;
+    img.src = url || STADIUM;
+    img.tdBroken = () => { img.src = STADIUM; return img.decode().catch(() => {}); };
+    return img;
+  }
+
+  // Whether a scene draws its own background: not when it is a video, nor over one.
+  function drawsBackground(scene, kind) {
+    if (VIDEOS.indexOf(kind) >= 0) scene.video = true;
+    return !scene.transparent && VIDEOS.indexOf(kind) < 0;
+  }
+
+  // The Editor's background <video> (assets.video) kept at the moment shown: from the
+  // background's start, or for a clip from the game from where it stood when handed
+  // over, at half speed. A playing video is only moved when it has drifted.
+  function seek(scene, t) {
+    const video = scene.assets.video;
+    if (!video || !scene.video) return;
+    const game = scene.look.background.kind === "game";
+    let want = (game ? scene.videoFrom || 0 : scene.look.background.start) + t * (game ? 0.5 : 1);
+    if (video.duration) want %= video.duration;
+    if (Math.abs(video.currentTime - want) > (video.paused ? 0.001 : 0.25)) video.currentTime = want;
+  }
+
+  function dim(amount) {
+    const e = h("div", "td-full");
+    e.style.background = "rgba(0,0,0," + amount + ")";
+    return e;
+  }
+
+  function soften(e, filter) {
+    e.style.webkitFilter = e.style.filter = filter || "none";
+  }
+
+  // ---- the intro ------------------------------------------------------------
+
+  const SWEEP = 2784, DRIFT = 460.8;          // how far the light sweeps across a band, and the pattern drifts
+
+  const INTROS = {
+    // Two bands, home from the left and away from the right, each in its team's colours
+    // with its crest, its name and a short line, over a drifting pattern and a light sweep.
+    teams(scene, look, facts, assets) {
+      const teams = look.teams, texts = look.texts;
+      const layers = pattern(teams.pattern, "rgba(255,255,255,.07)", "rgba(255,255,255,.12)", TEAM_DOTS, SCENE_LINES);
+      const root = h("div", "td-scene td-intro td-teams");
+      const bands = ["home", "away"].map(side => {
+        const team = teams[side], name = texts["teams." + side + "_name"], line = texts["teams." + side + "_line"];
+        const band = h("div", "td-band td-band-" + side);
+        band.style.background = teams.gradient
+          ? "radial-gradient(ellipse 70% 120% at 50% 50%," + team.color + "," + team.color2 + " 75%)" : team.color;
+        const drift = h("div", "td-drift"), sweep = h("div", "td-sweep");
+        drift.style.background = layers || "none";
+        const words = [
+          textLine(scene, "teams." + side + "_name", name, facts[side].name, "td-band-name", 61.44),
+          textLine(scene, "teams." + side + "_line", line, line.words, "td-band-line", 49.92),
+        ];
+        const badge = crest(scene, side, assets.crests[side], team.color, facts[side].code);
+        [drift, sweep, words[0], badge, words[1]].forEach(k => band.appendChild(k));
+        root.appendChild(band);
+        return {band: band, drift: drift, sweep: sweep, words: words, crest: badge};
+      });
+      const moving = teams.motion === "moving";
+      // The home band slides in first and the away band a quarter second later; each
+      // crest pops once its band is in, then the name and line fade up.
+      scene.draw = t => bands.forEach((b, i) => {
+        const late = i * 0.25, from = i ? 1 : -1;
+        b.band.style.transform = "translateX(" + from * 100 * (1 - step(t, late, 0.7, SLIDE)) + "%)";
+        const pop = step(t, 0.6 + late, 0.6, POP);
+        b.crest.style.opacity = upTo1(pop);
+        b.crest.style.transform = "scale(" + mix(0.6, 1, pop) + ")";
+        const shown = step(t, 1.0 + late, 0.5);
+        b.words[0].style.opacity = 0.92 * shown;
+        b.words[1].style.opacity = 0.8 * shown;
+        const drift = moving ? cycle(t, 4) : 0;
+        b.drift.style.transform = "translateX(" + (i && moving ? -DRIFT * (1 - drift) : -DRIFT * drift) + "px)";
+        const sweep = t - i * 0.6;
+        b.sweep.style.display = moving ? "" : "none";
+        b.sweep.style.transform = "translateX(" + (sweep < 0 ? 0 : SWEEP * EASE_IN_OUT(cycle(sweep, 4))) + "px)";
+      });
+      return root;
+    },
+
+    // The Floodlights thumbnail brought to life: the title tracks in, the crests slide
+    // in, VS pops and the bubbles fade up, over a slowly pushing background.
+    vs(scene, look, facts, assets) {
+      const texts = look.texts, v = look.vs, bg = look.background, m = look.match;
+      const root = h("div", "td-scene td-intro td-vsscene");
+      let back = null;
+      if (drawsBackground(scene, bg.kind)) {
+        back = h("div", "td-back", [bg.kind === "drawn" ? h("div", "td-full td-drawn") : still(assets.background)]);
+        const bright = (bg.soft ? 0.85 : 0.8) * (1 - bg.darken / 100);
+        soften(back, (bg.soft ? "blur(8.64px) " : "") + "brightness(" + bright + ")");
+        root.appendChild(back);
+      }
+      root.appendChild(h("div", "td-full td-shade"));
+      const title = textLine(scene, "vs.title", texts["vs.title"], m.title, "td-title", 249.6);
+      title.style.textShadow = v.title_glow ? "0 0 57.6px " + v.glow_color + "," + DROP : DROP;
+      const home = crest(scene, "home", assets.crests.home, look.teams.home.color, facts.home.code);
+      const away = crest(scene, "away", assets.crests.away, look.teams.away.color, facts.away.code);
+      const vs = versus(scene, v, texts["vs.vs"]);
+      const row = bubbles(scene, Object.assign({}, look.bubbles, {font: texts["vs.bubbles"].font, ink: texts["vs.bubbles"].color}), m);
+      row.dataset.text = "vs.bubbles";
+      if (!texts["vs.bubbles"].on) row.style.visibility = "hidden";
+      [home, vs, away, title, row].forEach(k => root.appendChild(k));
+      const length = look.length;
+      scene.draw = t => {
+        if (back) back.style.transform = "scale(" + mix(1.25, 1.4, upTo1(t / length)) + ")";
+        const track = step(t, 0.2, 1, EASE_OUT);
+        title.style.opacity = track;
+        title.style.letterSpacing = mix(0.3, 0.04, track) + "em";
+        const slide = 1 - step(t, 0.5, 0.8, SLIDE);
+        home.style.transform = "translateX(" + -576 * slide + "px)";
+        away.style.transform = "translateX(" + 576 * slide + "px)";
+        vs.style.transform = "translate(-50%,-50%) scale(" + step(t, 1.2, 0.5, VS_POP) + ")";
+        row.style.opacity = step(t, 1.6, 0.5);
+      };
+      return root;
+    },
+  };
+
+  // VS in one of its styles: a circle, diamond, shield, badge, a stripe down the
+  // middle, V / S, lines above and below, or just the letters, glowing.
+  const VS_FIXED = ["circle", "diamond", "shield"];       // styles whose shape the letters must fit inside
+  const VS_FONT = {text: 192, slash: 182.4};
+
+  function versus(scene, v, line) {
+    const style = v.style, size = v.size, ring = v.ring_on ? v.ring : "transparent";
+    const shape = h("div", "td-versus td-versus-" + style);
+    shape.style.setProperty("--td-vs-fill", v.fill);
+    shape.style.setProperty("--td-vs-light", lighter(v.fill, 0.18));
+    shape.style.setProperty("--td-vs-ring", ring);
+    shape.style.setProperty("--td-vs-s", size);
+    if (style === "text") shape.style.textShadow = "0 0 48px " + ring + "," + DROP;
+    const words = textLine(scene, "vs.vs", line, line.words, "td-versus-words", (VS_FONT[style] || 115.2) * size);
+    words.style.maxWidth = (VS_FIXED.indexOf(style) >= 0 ? 177.4 : 768) * size + "px";
+    shape.appendChild(words);
+    // Once fitted, the capitals sit in the middle of the shape, whatever the font.
+    scene.after.push(() => {
+      const at = ink(line.font, parseFloat(words.style.fontSize), words.textContent);
+      words.style.transform = "translateY(" + at.down + "px)";
+    });
+    return shape;
+  }
+
+  // ---- the outro ------------------------------------------------------------
+
+  const DRAWN = "radial-gradient(ellipse 30% 40% at 12% 0%,rgba(190,220,255,.85),transparent 70%),radial-gradient(ellipse 30% 40% at 88% 0%,rgba(190,220,255,.85),transparent 70%),radial-gradient(ellipse 80% 50% at 50% 115%,#1f7a3a,transparent 70%),linear-gradient(#0b1530,#071022 55%,#0d3a1e)";
+  const OUTRO_SIZES = {          // the names' and the bottom line's largest sizes in each layout
+    classic: {names: 53.76, bottom: 42.24}, bar: {names: 46.08, bottom: 42.24}, split: {names: 80.64, bottom: 34.56},
+  };
+  const SCORE_SIZES = {classic: 326.4, bar: 211.2, split: 307.2};
+  const PLATE_END = 26.88, PLATE_WIDTH = 1651.2;      // the bar's team-colour ends, and the bar's length
+
+  // The outro's background, edge to edge: the team colours (glowing, blended, or split
+  // slanted or straight), the thumbnail's picture, drawn floodlights, a plain colour or a photo.
+  function outroBack(look, assets) {
+    const bg = look.background, teams = look.teams, g = look.gradient;
+    const h1 = teams.home.color, a1 = teams.away.color, h2 = g ? teams.home.color2 : h1, a2 = g ? teams.away.color2 : a1;
+    const back = h("div", "td-back");
+    const paint = {
+      glow: g ? "radial-gradient(ellipse 60% 80% at 0% 50%," + h2 + "," + h1 + " 38%,transparent 72%),radial-gradient(ellipse 60% 80% at 100% 50%," + a2 + "," + a1 + " 38%,transparent 72%),#07070b"
+              : "radial-gradient(ellipse 60% 80% at 0% 50%," + h1 + ",transparent 70%),radial-gradient(ellipse 60% 80% at 100% 50%," + a1 + ",transparent 70%),#07070b",
+      blend: "linear-gradient(90deg," + h2 + "," + h1 + " 22%," + a1 + " 78%," + a2 + ")",
+      slant: "linear-gradient(100deg," + h2 + "," + h1 + " 50%," + a1 + " 50%," + a2 + ")",
+      halves: "linear-gradient(90deg," + h2 + "," + h1 + " 50%," + a1 + " 50%," + a2 + ")",
+      drawn: DRAWN,
+      plain: bg.color,
+    }[bg.kind];
+    if (paint) {
+      back.style.background = paint;
+    } else {
+      const img = still(assets.background);
+      if (bg.kind === "thumb") img.className += " td-thumb-pic";
+      back.appendChild(img);
+    }
+    if (bg.soft) soften(back, "blur(8.64px)");
+    return back;
+  }
+
+  // The order the goals went in, by their minutes (a tie goes to the home team first).
+  function goalOrder(goals) {
+    const list = [];
+    ["home", "away"].forEach(side => (goals[side] || []).forEach(minute => list.push({side: side, minute: parseInt(minute, 10) || 0})));
+    return list.sort((a, b) => a.minute - b.minute);
+  }
+
+  // Full time: the score, both crests, the names and goal minutes in one of three
+  // layouts (score in the middle, a scoreboard bar, or one team per half), then a fade or a cut.
+  function outro(scene, look, facts, assets) {
+    const lay = OUTRO_SIZES[look.layout] ? look.layout : "classic", texts = look.texts, teams = look.teams, bg = look.background;
+    const root = h("div", "td-scene td-outro td-lay-" + lay);
+    if (drawsBackground(scene, bg.kind)) {
+      root.appendChild(outroBack(look, assets));
+      if (bg.darken) root.appendChild(dim(bg.darken / 100));
+    }
+    const halves = lay !== "split" ? [] : ["home", "away"].map(side => {
+      const team = teams[side], half = h("div", "td-half td-half-" + side);
+      half.style.background = look.gradient ? "linear-gradient(100deg," + team.color + "," + team.color2 + ")" : team.color;
+      root.appendChild(half);
+      return half;
+    });
+    const drift = h("div", "td-drift");
+    drift.style.background = pattern(bg.pattern, "rgba(255,255,255,.07)", "rgba(255,255,255,.12)", TEAM_DOTS, SCENE_LINES) || "none";
+    root.appendChild(drift);
+    let plate = null;
+    if (lay === "bar") {
+      const h1 = teams.home.color, a1 = teams.away.color;
+      const h2 = look.gradient ? teams.home.color2 : h1, a2 = look.gradient ? teams.away.color2 : a1;
+      plate = h("div", "td-plate");
+      plate.style.background = "linear-gradient(90deg," + h2 + "," + h1 + " " + PLATE_END + "px,#0e0e12 " + PLATE_END + "px,#0e0e12 " +
+        (PLATE_WIDTH - PLATE_END) + "px," + a1 + " " + (PLATE_WIDTH - PLATE_END) + "px," + a2 + ")";
+      root.appendChild(plate);
+    }
+    const sizes = OUTRO_SIZES[lay];
+    const top = h("div", "td-top-box", [textLine(scene, "top", texts.top, texts.top.words, "td-top", 46.08, {height: 1.2})]);
+    const crests = ["home", "away"].map(side => crest(scene, side, assets.crests[side], teams[side].color, facts[side].code));
+    // The score, as one line ("2–1"), or in the split layout one number in each half.
+    const numbers = [], scores = [];
+    const number = () => { const n = h("span", "td-score-n"); numbers.push(n); return n; };
+    const scoreBox = cls => {
+      const e = h("div", "td-score " + cls);
+      e.dataset.text = "score";
+      e.style.fontFamily = family(texts.score.font);
+      e.style.color = texts.score.color;
+      e.style.fontSize = SCORE_SIZES[lay] + "px";
+      if (!texts.score.on) e.style.visibility = "hidden";
+      scores.push(e);
+      return e;
+    };
+    if (lay === "split") {
+      scoreBox("td-score-home").appendChild(number());
+      scoreBox("td-score-away").appendChild(number());
+    } else {
+      const box = scoreBox("td-score-line");
+      [number(), h("span", "td-score-sep", ["–"]), number()].forEach(k => box.appendChild(k));
+    }
+    const goals = ["home", "away"].map(side => h("div", "td-goals td-goals-" + side, [
+      textLine(scene, "names", texts.names, facts[side].name, "td-goals-name", sizes.names, {height: 1.2}),
+      textLine(scene, "goals", texts.goals, (facts.goals[side] || []).join(" · "), "td-goals-min", 36.48, {height: 1.6}),
+    ]));
+    const bottom = textLine(scene, "bottom", texts.bottom, texts.bottom.words, "td-bottom", sizes.bottom, {height: 1.2});
+    const fade = h("div", "td-full td-fade");
+    [crests[0], scores[0], crests[1], scores[1], goals[0], goals[1], top, bottom, fade].forEach(k => k && root.appendChild(k));
+
+    const length = look.length, order = goalOrder(facts.goals), final = [facts.score.home, facts.score.away];
+    // Counting up: one goal for each equal slice of the outro's first half.
+    const tally = t => {
+      if (look.arrive !== "count" || t >= length / 2 || !order.length) return final;
+      const shown = Math.min(order.length, Math.floor(t / (length / 2 / order.length) + 1e-9));
+      const count = [0, 0];
+      order.slice(0, shown).forEach(goal => { count[goal.side === "home" ? 0 : 1] += 1; });
+      return count;
+    };
+    scene.draw = t => {
+      halves.forEach((half, i) => {
+        half.style.transform = "translateX(" + (i ? 100 : -100) * (1 - step(t, i * 0.15, 0.6, SLIDE)) + "%)";
+      });
+      drift.style.transform = "translateX(" + (bg.motion === "moving" ? -DRIFT * cycle(t, 6) : 0) + "px)";
+      if (plate) plate.style.transform = "scaleX(" + step(t, 0.1, 0.6, SLIDE) + ")";
+      top.style.opacity = step(t, 0.2, 0.5);
+      crests.forEach(c => { c.style.opacity = step(t, 0.3, 0.6); });
+      tally(t).forEach((n, i) => { numbers[i].textContent = n; });
+      if (lay === "split") {
+        scores.forEach(s => { s.style.opacity = step(t, 0.7, 0.5); });
+      } else if (look.arrive === "count") {
+        scores[0].style.opacity = step(t, 0.4, 0.3);
+        scores[0].style.transform = "translate(-50%,-50%)";
+      } else if (look.arrive === "slide") {
+        const k = step(t, 0.5, 0.7, SLIDE);
+        scores[0].style.opacity = upTo1(k);
+        scores[0].style.transform = "translate(-50%," + mix(20, -50, k) + "%)";
+      } else {
+        const k = step(t, 0.5, 0.6, POP);
+        scores[0].style.opacity = upTo1(k);
+        scores[0].style.transform = "translate(-50%,-50%) scale(" + mix(0.7, 1, k) + ")";
+      }
+      goals.forEach(g => { g.style.opacity = step(t, 1.1, 0.5); });
+      bottom.style.opacity = step(t, 1.8, 0.6);
+      fade.style.opacity = look.ending === "fade" ? step(t, length - 0.6, 0.6) : 0;
+    };
+    return root;
+  }
+
   // Each kind of scene: how it is built, drawn at a moment, and how long it lasts.
   const KINDS = {
     thumbnail: {
       build: (scene, look, facts, assets) => (THUMBNAILS[look.design] || THUMBNAILS.floodlights)(scene, look, facts, assets),
       at: () => {},
       length: () => 0,
+    },
+    intro: {
+      build: (scene, look, facts, assets) => (INTROS[look.scene] || INTROS.vs)(scene, look, facts, assets),
+      at: (scene, t) => scene.draw(t),
+      length: scene => scene.look.length,
+    },
+    outro: {
+      build: outro,
+      at: (scene, t) => scene.draw(t),
+      length: scene => scene.look.length,
     },
   };
 
@@ -377,7 +718,10 @@
       const shown = ++this.shown, what = KINDS[kind];
       assets = Object.assign({crests: {}}, assets || {});
       assets.crests = Object.assign({home: null, away: null}, assets.crests || {});
-      const scene = {kind: what, fits: [], rows: [], shields: [], pictures: [], hits: {}};
+      // A video background is laid under the stage (by ffmpeg, or the Editor's <video>), so nothing is drawn behind.
+      const transparent = !!(opts && opts.transparent) || !!assets.video;
+      const scene = {kind: what, look: look, facts: facts, assets: assets, transparent: transparent,
+                     fits: [], rows: [], shields: [], pictures: [], hits: {}, after: []};
       scene.root = what.build(scene, look, facts, assets);
       scene.root.style.visibility = "hidden";          // drawn out of sight until its words are fitted
       this.el.appendChild(scene.root);
@@ -388,14 +732,23 @@
       scene.fits.forEach(f => fitText(f.el, f.size, f.lines, f.height));
       scene.rows.forEach(fitBubbles);
       scene.shields.forEach(fitShield);
+      scene.after.forEach(f => f());
+      if (assets.video) scene.videoFrom = assets.video.currentTime || 0;
       if (this.scene) this.scene.root.remove();
       this.scene = scene;
-      this.el.classList.toggle("td-transparent", !!(opts && opts.transparent));
+      this.el.classList.toggle("td-transparent", transparent);
+      this.at(0);
       scene.root.style.visibility = "";
     }
 
     at(t) {
-      if (this.scene) this.scene.kind.at(this.scene, t);
+      if (!this.scene) return;
+      this.scene.kind.at(this.scene, t);
+      // Put back in place so the whole stage is painted afresh. Repainting only what
+      // changed draws soft shadows a shade differently at its edges, so the same
+      // moment would come out a little different depending on the moment before.
+      this.el.appendChild(this.scene.root);
+      seek(this.scene, t);
     }
 
     length() {

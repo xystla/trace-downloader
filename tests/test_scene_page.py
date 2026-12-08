@@ -1,5 +1,6 @@
 """The scene page (gui/web/scenes) drawn in real Chromium: the three thumbnail
-designs, with no crest pictures, long words, and bubbles in every font."""
+designs, with no crest pictures, long words, and bubbles in every font; and the
+intro's scenes and the outro's layouts, drawn moment by moment from the time alone."""
 import copy
 import io
 from pathlib import Path
@@ -185,3 +186,180 @@ def test_the_same_settings_draw_the_same_picture_twice(page):
     first = page.screenshot()
     show(page, copy.deepcopy(look), copy.deepcopy(facts))
     assert page.screenshot() == first
+
+
+# ---- the intro's scenes and the outro's layouts ------------------------------
+
+SCENES = [("intro", "teams"), ("intro", "vs"), ("outro", "classic"), ("outro", "bar"), ("outro", "split")]
+OUTROS = ["classic", "bar", "split"]
+GOALS = [{"t": 700.0, "kind": "goal_home"}, {"t": 1500.0, "kind": "goal_away"}, {"t": 2000.0, "kind": "goal_home"}]
+LENGTH = 6
+
+
+def scene_settings(kind, which, marks=GOALS, long=False):
+    """The look and facts of an intro scene or outro layout, as the app hands them over."""
+    p = project()
+    p["marks"] = copy.deepcopy(marks)
+    p[kind]["scene" if kind == "intro" else "layout"] = which
+    for side, words in (("home", "EST. 2015"), ("away", "EST. 1998")):
+        p["intro"]["texts"][f"teams.{side}_line"].update(on=True, words=words)
+    if long:
+        p["home"]["name"] = p["away"]["name"] = "SADDLEBACK VALLEY UNITED FC"
+        for side in ("home", "away"):
+            p["intro"]["texts"][f"teams.{side}_line"]["words"] = "UNDER FOURTEEN BOYS PREMIER"
+    return scenes.look(p, kind), scenes.facts(p, [(0.0, 6000.0)])
+
+
+def show_scene(page, kind, look, facts, assets=NO_ASSETS, t=0.0, transparent=False):
+    page.goto(PAGE.as_uri())
+    page.evaluate("async a => { await stage.show(a[0], a[1], a[2], a[3], {transparent: a[5]}); stage.at(a[4]) }",
+                  [kind, look, facts, assets, t, transparent])
+
+
+def at(page, t):
+    page.evaluate("t => stage.at(t)", t)
+
+
+def image(png: bytes):
+    return Image.open(io.BytesIO(png))
+
+
+@pytest.mark.parametrize("kind, which", SCENES)
+def test_each_scene_draws_without_errors_at_every_quarter(page, kind, which):
+    look, facts = scene_settings(kind, which)
+    show_scene(page, kind, look, facts)
+    assert page.evaluate("stage.length()") == LENGTH
+    for t in (0, LENGTH / 4, LENGTH / 2, 3 * LENGTH / 4, LENGTH):
+        at(page, t)
+        assert page.errors == [], (t, page.errors)
+    at(page, LENGTH / 2)
+    low, high = image(page.screenshot()).convert("L").getextrema()
+    assert high - low > 100            # something is drawn, not one flat colour
+
+
+@pytest.mark.parametrize("kind, which", SCENES)
+def test_a_moment_draws_the_same_picture_however_it_was_reached(page, kind, which):
+    look, facts = scene_settings(kind, which)
+    show_scene(page, kind, look, facts)
+    at(page, 3.0)
+    straight = page.screenshot()
+    for t in (1, 5, 3.0):
+        at(page, t)
+    assert page.screenshot() == straight
+
+
+@pytest.mark.parametrize("kind, which", SCENES)
+def test_the_scene_moves(page, kind, which):
+    look, facts = scene_settings(kind, which)
+    if which == "vs":
+        look["background"]["kind"] = "thumb"        # a still the stage draws (a video would move behind it)
+    show_scene(page, kind, look, facts, t=LENGTH / 2)
+    middle = page.screenshot()
+    at(page, LENGTH - 0.01)
+    assert page.screenshot() != middle
+
+
+@pytest.mark.parametrize("layout", OUTROS)
+def test_a_fading_outro_ends_on_black(page, layout):
+    look, facts = scene_settings("outro", layout)
+    assert look["ending"] == "fade"
+    show_scene(page, "outro", look, facts, t=LENGTH)
+    assert max(high for _, high in image(page.screenshot()).convert("RGB").getextrema()) <= 8
+
+
+@pytest.mark.parametrize("layout", OUTROS)
+def test_a_cut_outro_ends_on_the_picture(page, layout):
+    look, facts = scene_settings("outro", layout)
+    look["ending"] = "cut"
+    show_scene(page, "outro", look, facts, t=LENGTH - 1)
+    before = page.screenshot()
+    at(page, LENGTH)
+    end = page.screenshot()
+    assert end == before
+    assert image(end).convert("L").getextrema()[1] > 200        # the white score is still there
+
+
+@pytest.mark.parametrize("kind, which, t", [("intro", "vs", LENGTH / 2), ("intro", "teams", 0),
+                                           ("outro", "classic", LENGTH / 2), ("outro", "bar", LENGTH / 2),
+                                           ("outro", "split", 0)])
+def test_a_transparent_stage_has_a_see_through_background(page, kind, which, t):
+    look, facts = scene_settings(kind, which)
+    look["background"]["kind"] = "stadium" if kind == "intro" else "video"
+    show_scene(page, kind, look, facts, t=t, transparent=True)
+    corner = lambda: image(page.screenshot(omit_background=True)).convert("RGBA").getpixel((0, 0))
+    assert corner()[3] == 0
+    look["background"]["kind"] = "drawn"            # a background the stage draws itself, and no see-through
+    show_scene(page, kind, look, facts, t=t)
+    assert corner()[3] == 255
+
+
+@pytest.mark.parametrize("kind, which", [("intro", "teams"), ("outro", "classic"), ("outro", "bar"), ("outro", "split")])
+def test_long_team_names_stay_inside_the_picture(page, kind, which):
+    many = [{"t": 60.0 * n + 30, "kind": "goal_home" if n % 2 else "goal_away"} for n in range(14)]
+    look, facts = scene_settings(kind, which, marks=many, long=True)
+    show_scene(page, kind, look, facts, t=LENGTH / 2)
+    boxes = page.evaluate("""[...document.querySelectorAll('[data-text]')].filter(e => e.offsetWidth).map(e => {
+        const r = e.getBoundingClientRect();
+        return {text: e.dataset.text, words: e.textContent, left: r.left, top: r.top, right: r.right, bottom: r.bottom,
+                scroll: e.scrollWidth, client: e.clientWidth}})""")
+    crests = page.evaluate("""[...document.querySelectorAll('.td-crest')].map(e => {
+        const r = e.getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom}})""")
+    assert any("SADDLEBACK" in box["words"] for box in boxes) and len(crests) == 2
+    for box in boxes:
+        assert box["left"] >= -0.5 and box["top"] >= -0.5, box
+        assert box["right"] <= 1920.5 and box["bottom"] <= 1080.5, box
+        assert box["scroll"] <= box["client"], box
+        for c in crests:
+            apart = box["right"] <= c["left"] or c["right"] <= box["left"] or box["bottom"] <= c["top"] or c["bottom"] <= box["top"]
+            assert apart, (box, c)
+
+
+@pytest.mark.parametrize("layout", OUTROS)
+def test_a_nil_nil_outro_has_no_goal_minutes_line(page, layout):
+    look, facts = scene_settings("outro", layout, marks=[])
+    show_scene(page, "outro", look, facts, t=LENGTH / 2)
+    assert page.evaluate("[...document.querySelectorAll('[data-text=goals]')].filter(e => e.offsetWidth).length") == 0
+    assert page.evaluate("[...document.querySelectorAll('[data-text=score]')].map(e => e.textContent).join(' ')") in (
+        "0–0", "0 0")
+    look, facts = scene_settings("outro", layout)
+    show_scene(page, "outro", look, facts, t=LENGTH / 2)
+    assert page.evaluate("[...document.querySelectorAll('[data-text=goals]')].filter(e => e.offsetWidth).map(e => e.textContent)") == [
+        "12' · 34'", "26'"]
+
+
+@pytest.mark.parametrize("t, score", [(0.5, "0–0"), (1.5, "1–0"), (2.5, "1–1"), (3.0, "2–1"), (5.5, "2–1")])
+def test_a_counting_score_adds_one_goal_per_slice_of_the_first_half(page, t, score):
+    look, facts = scene_settings("outro", "classic")
+    look["arrive"] = "count"
+    show_scene(page, "outro", look, facts, t=t)
+    assert page.evaluate("document.querySelector('[data-text=score]').textContent") == score
+
+
+@pytest.mark.parametrize("style", scenes.VS_STYLES)
+def test_every_vs_style_draws(page, style):
+    look, facts = scene_settings("intro", "vs")
+    look["vs"]["style"] = style
+    show_scene(page, "intro", look, facts, t=LENGTH / 2)
+    assert page.errors == []
+    box = page.evaluate("""(() => { const r = document.querySelector('.td-versus').getBoundingClientRect();
+        return {x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, w: r.width, h: r.height} })()""")
+    assert box["w"] > 50 and box["h"] > 50, box
+    assert abs(box["x"] - 960) <= 2 and abs(box["y"] - 540) <= 2, box
+    words = page.evaluate("getComputedStyle(document.querySelector('[data-text=\"vs.vs\"]')).visibility")
+    assert words == "visible"
+
+
+@pytest.mark.parametrize("kind, which, sizes", [
+    ("intro", "teams", {"teams.home_name": 61.44, "teams.home_line": 49.92}),
+    ("intro", "vs", {"vs.title": 249.6, "vs.vs": 192}),
+    ("outro", "classic", {"top": 46.08, "names": 53.76, "goals": 36.48, "bottom": 42.24}),
+    ("outro", "bar", {"top": 46.08, "names": 46.08, "goals": 36.48}),
+    ("outro", "split", {"top": 46.08, "names": 80.64, "goals": 36.48, "bottom": 34.56}),
+])
+def test_scene_words_that_fit_keep_their_full_size(page, kind, which, sizes):
+    look, facts = scene_settings(kind, which)
+    show_scene(page, kind, look, facts, t=LENGTH / 2)
+    drawn = page.evaluate("""(() => { const d = {}; document.querySelectorAll('[data-text]').forEach(e => {
+        if (!(e.dataset.text in d)) d[e.dataset.text] = parseFloat(e.style.fontSize) }); return d })()""")
+    for key, size in sizes.items():
+        assert drawn[key] == pytest.approx(size), key
