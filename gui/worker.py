@@ -392,7 +392,7 @@ class Worker:
     def media_path(self, name):
         """Where a kept file is, or None for a name that isn't one (or isn't there)."""
         name = str(name or "")
-        if not name or "/" in name or "\\" in name or name.startswith("."):
+        if not scenes.KEPT_NAME.fullmatch(name):
             return None
         path = DATA / "edit_media" / name
         return path if path.is_file() else None
@@ -492,8 +492,13 @@ class Worker:
         return suggest.from_tracking(halves, lengths[0] if len(lengths) > 1 else None, sum(lengths), heard)
 
     def edit_save(self, game_id, date, opponent, project):
-        kept = edit.save(self._folders(game_id, date, opponent).root, project)
-        self._remember_team(kept["home"], kept["bug"], scenes.carry_over(kept))
+        root = self._folders(game_id, date, opponent).root
+        before = edit.load(root)
+        kept = edit.save(root, project)
+        # The thumbnail look is remembered only when this save is where it was set: saving an
+        # older game (which holds the default) must not reset the look the next game starts with.
+        changed = before is None or before["thumbnail"] != kept["thumbnail"]
+        self._remember_team(kept["home"], kept["bug"], scenes.carry_over(kept) if changed else None)
         return kept
 
     @staticmethod

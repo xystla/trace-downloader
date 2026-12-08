@@ -391,3 +391,54 @@ def test_a_kept_picture_that_has_gone_falls_back_to_the_stadium(ed, tmp_path):
     (ed.game_root / "Edit").mkdir(parents=True, exist_ok=True)
     (ed.game_root / "Edit" / "frame.jpg").write_bytes(b"jpeg")
     assert ed.scene_files(*ed.args, project, "thumbnail")["panel"] == ed.game_root / "Edit" / "frame.jpg"
+
+
+def _other_game(ed, folder="2026-09-29_vs-united"):
+    full = ed.root / folder / "Full Game"
+    full.mkdir(parents=True, exist_ok=True)
+    (full / f"{folder}.mp4").write_bytes(b"x")
+
+
+def test_saving_an_old_game_keeps_the_thumbnail_look_the_next_game_starts_with(ed):
+    _video(ed, "2026-09-22_vs-rivals.mp4")
+    _other_game(ed)
+    _other_game(ed, "2026-10-06_vs-athletic")
+    project = ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]
+    project["thumbnail"]["design"] = "panel"
+    ed.edit_save(*ed.args, project)
+    # Game B has an edit from before thumbnails: it holds the default look.
+    old = ed.root / "2026-09-29_vs-united" / "Edit"
+    old.mkdir(parents=True)
+    (old / "edit.json").write_text(json.dumps({"home": {"name": "Tiger Sharks"}}), encoding="utf-8")
+    b = ed.edit_open("demo-8", "2026-09-29", "United", "Tiger Sharks", "United")["project"]
+    assert b["thumbnail"]["design"] != "panel"
+    b["marks"] = MARKS
+    ed.edit_save("demo-8", "2026-09-29", "United", b)
+    c = ed.edit_open("demo-9", "2026-10-06", "Athletic", "Tiger Sharks", "Athletic")["project"]
+    assert c["thumbnail"]["design"] == "panel"
+
+
+def test_changing_the_thumbnail_of_an_old_game_is_remembered(ed):
+    _video(ed, "2026-09-22_vs-rivals.mp4")
+    _other_game(ed)
+    old = ed.game_root / "Edit"
+    old.mkdir(parents=True)
+    (old / "edit.json").write_text(json.dumps({"home": {"name": "Tiger Sharks"}}), encoding="utf-8")
+    project = ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]
+    project["thumbnail"]["design"] = "colours"
+    ed.edit_save(*ed.args, project)
+    fresh = ed.edit_open("demo-8", "2026-09-29", "United", "Tiger Sharks", "United")["project"]
+    assert fresh["thumbnail"]["design"] == "colours"
+
+
+def test_only_a_name_the_app_kept_a_file_under_is_a_kept_file(ed, tmp_path):
+    from trace_grabber import scenes
+    pic = tmp_path / "pic.png"
+    _picture(pic)
+    kept = ed.keep_media(str(pic), "picture")
+    assert ed.media_path(kept) == ed.data / "edit_media" / kept
+    for bad in ("D:x.jpg", "../x.jpg", "ABCDEF012345.jpg", "0123456789a.jpg", "0123456789abc.jpg", "0123456789ab.exe"):
+        (ed.data / "edit_media").mkdir(exist_ok=True)
+        assert ed.media_path(bad) is None
+        assert scenes.clean_thumbnail({"floodlights": {"picture": {"file": bad}}})["floodlights"]["picture"]["file"] is None
+    assert scenes.clean_thumbnail({"floodlights": {"picture": {"file": kept}}})["floodlights"]["picture"]["file"] == kept
