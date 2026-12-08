@@ -142,7 +142,8 @@ def test_the_real_thumbnail_can_be_kept_for_a_look(tmp_path):
     if not target:
         pytest.skip("only when KEEP_THUMBNAIL names a file")
     look, facts = _scene()
-    scene_render.save_thumbnail(look, facts, NO_ASSETS, Path(target))
+    saved = scene_render.save_thumbnail(look, facts, NO_ASSETS, Path(target))
+    assert saved.is_file() and 0 < saved.stat().st_size < scene_render.THUMBNAIL_LIMIT
 
 
 # ---- intro and outro clips ----------------------------------------------------
@@ -404,3 +405,18 @@ def test_the_first_frame_piped_always_has_alpha():
     rgba = png("RGBA")
     assert scene_render.with_alpha(rgba) is rgba
     assert Image.open(io.BytesIO(scene_render.with_alpha(png("RGB")))).mode == "RGBA"
+
+
+def test_a_frame_that_cannot_be_drawn_says_why_not_that_it_took_too_long(tmp_path, monkeypatch):
+    from PIL import UnidentifiedImageError
+    folder = _stuck_ffmpeg(tmp_path, monkeypatch)
+    folder.mkdir()
+
+    class Broken:
+        transparent = True
+        def at(self, t):
+            pass
+        def png(self):
+            return b"not a png at all"
+    with pytest.raises(UnidentifiedImageError):
+        scene_render._pipe(Broken(), [tools.ffmpeg_path()], 3, 30.0, folder / "said.log", None, None, "intro")

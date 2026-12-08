@@ -221,6 +221,9 @@ def duck_expr(windows, game_offset: float) -> str:
     return expr or "1"
 
 
+MIX = "[mix]"       # a joined export's sound: _sound_graph makes it and build_cmd maps it
+
+
 def _sound_graph(first_cue: int, audio: bool, cues, duck, game_offset: float, game_len: float) -> tuple:
     """The sound of a joined export, as (the game's sound, the music mixed in).
     The game's sound is [ca], or silence as long as the game when it is left out
@@ -244,9 +247,9 @@ def _sound_graph(first_cue: int, audio: bool, cues, duck, game_offset: float, ga
         mix.append(f"[{first_cue + i}:a]{','.join(chain)}[m{i}]")
     if cues:
         mix.append("[base]" + "".join(f"[m{i}]" for i in range(len(cues)))
-                   + f"amix=inputs={len(cues) + 1}:normalize=0:duration=first[mix]")
+                   + f"amix=inputs={len(cues) + 1}:normalize=0:duration=first{MIX}")
     else:
-        mix.append("[base]anull[mix]")
+        mix.append(f"[base]anull{MIX}")
     return game, mix
 
 
@@ -268,7 +271,7 @@ def build_cmd(pieces, plate_names, dest, quality: str, bitrate=None, audio: bool
         cmd += list(args)
     cmd += ["-filter_complex_script", "graph.txt", "-map", "[out]"]
     if audio:
-        cmd += ["-map", "[mix]" if extra_inputs else "[ca]"]
+        cmd += ["-map", MIX if extra_inputs else "[ca]"]
     if quality == "faster" and sys.platform == "darwin":
         cmd += ["-c:v", "h264_videotoolbox", "-b:v", f"{int((bitrate or 6000) * 1.3)}k"]      # the Mac's video hardware
     elif quality == "same":
@@ -340,6 +343,8 @@ def export(project: dict, files, dest, quality: str = "best", progress_cb=None, 
     scale = infos[0]["height"] / 1080
     total = edit.play_length(segments)
     cut = sum(part.length for part in parts)     # the game as cut: less than `total` when the marks run past the video
+    # The bug leaves as the exported game ends, which is sooner than the marks say when they run past the video.
+    leaves = cut if cut < total - 0.001 else total
     changes = edit.score_changes(project["marks"], segments)
     with tempfile.TemporaryDirectory(prefix="tracedown-export-") as folder:
         work = Path(folder)
@@ -353,7 +358,7 @@ def export(project: dict, files, dest, quality: str = "best", progress_cb=None, 
             plates.append((name, since, until))
         (work / "graph.txt").write_text(
             filter_script(parts, plates, scorebug.layout(scale, project["home"], project["away"], bug, crests), "font.ttf",
-                          size=(infos[0]["width"], infos[0]["height"]), fps=infos[0]["fps"], audio=audio, total=total, grade=project.get("grade"),
+                          size=(infos[0]["width"], infos[0]["height"]), fps=infos[0]["fps"], audio=audio, total=leaves, grade=project.get("grade"),
                           intro=intro, outro=outro, cues=cues, duck=duck, game_len=cut),
             encoding="utf-8")
         dest.parent.mkdir(parents=True, exist_ok=True)

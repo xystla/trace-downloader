@@ -55,7 +55,8 @@
   // ---- measuring letters --------------------------------------------------
 
   const pen = document.createElement("canvas").getContext("2d");
-  const inks = {};
+  let inks = {}, inked = 0;
+  const INKS_KEPT = 400;      // measurements kept before the store starts again (typing makes new ones)
 
   // Where a font's letters sit in a line box one font-size tall: how far to move the
   // words down so their capitals (baseline to cap height) are in the middle, and the
@@ -64,6 +65,7 @@
   function ink(key, size, words) {
     const id = key + "/" + size + "/" + words;
     if (!inks[id]) {
+      if (++inked > INKS_KEPT) { inks = {}; inked = 1; }
       pen.font = size + 'px "td-' + font(key) + '"';
       const box = pen.measureText(words), cap = pen.measureText("H").actualBoundingBoxAscent;
       const ascent = box.fontBoundingBoxAscent, descent = box.fontBoundingBoxDescent;
@@ -101,7 +103,8 @@
   // The box's own height counts its lines; scrollHeight would count the font's
   // full ascent and descent, which pass a tight line height.
   function fitText(el, maxPx, lines, height) {
-    lines = lines || 1;
+    // Words broken onto more lines than allowed get the room for them, rather than shrinking to nothing.
+    lines = Math.max(lines || 1, el.textContent.split("\n").length);
     height = height || 1;
     let size = maxPx;
     el.style.fontSize = size + "px";
@@ -837,6 +840,7 @@
       const drop = () => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", drop);
+        window.removeEventListener("pointercancel", drop);
         if (!moved) return;
         // The click that ends a drag doesn't also count as a click on the preview.
         const swallow = ev => ev.stopPropagation();
@@ -846,6 +850,7 @@
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", drop);
+      window.addEventListener("pointercancel", drop);     // the system took the pointer: keep where it got to
       e.preventDefault();
     }
   }

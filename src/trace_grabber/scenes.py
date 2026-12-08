@@ -33,7 +33,7 @@ def line(font: str, color: str, words: str = "", on: bool = True) -> dict:
 
 
 def picture(zoom: float, x: int, y: int) -> dict:
-    return {"file": None, "zoom": zoom, "x": x, "y": y}
+    return {"file": None, "zoom": zoom, "x": float(x), "y": float(y)}     # floats, as cleaning keeps them
 
 
 def music(track: str, lineup: str) -> dict:

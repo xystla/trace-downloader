@@ -23,6 +23,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e ".[dev]"
       - run: python packaging/fetch_ffmpeg.py
+      # The scene page and clip tests draw in real Chromium; without it they skip.
+      - run: python -m playwright install chromium
       - run: python -m pytest -q
       - run: python -m compileall -q src gui packaging
       - uses: actions/setup-node@v4

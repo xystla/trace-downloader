@@ -1436,6 +1436,8 @@ def test_a_frame_from_the_game_is_kept_and_given_as_an_address(editor):
     editor._worker.edit_frame = outside
     assert editor.edit_frame("t-1", 99999) == {"ok": False, "error": "That moment isn't in the video."}
     assert editor.edit_frame("t-1", "soon") == {"ok": False, "error": "That moment isn't in the video."}
+    for nonsense in (True, -1.0, float("nan"), float("inf"), None):
+        assert editor.edit_frame("t-1", nonsense) == {"ok": False, "error": "That moment isn't in the video."}
     assert editor.edit_frame("nope", 1.0) == {"ok": False, "error": "game not found"}
     assert asked == [("t-1", 754.5)]
 
@@ -1497,3 +1499,13 @@ def test_a_scenes_background_video_is_given_as_an_address_with_where_it_plays_fr
     assert editor.scene_assets("t-1", {}, "intro")["assets"] == {
         "crests": {"home": None, "away": None}, "background": None, "video": "http://127.0.0.1:1/tok/stadium-lights.mp4",
         "video_start": 3.0, "video_speed": 1.0, "music": "http://127.0.0.1:1/tok/default-intro.m4a"}
+
+
+def test_a_thumbnail_that_cannot_start_lets_the_next_one_try(editor):
+    def no_thread(work):
+        raise RuntimeError("can't start a new thread")
+    editor._start = no_thread
+    assert editor.save_thumbnail("t-1") == {"ok": False, "error": "can't start a new thread"}
+    started = []
+    editor._start = started.append
+    assert editor.save_thumbnail("t-1") == {"ok": True} and len(started) == 1

@@ -624,7 +624,11 @@ class Api:
                 self._saving_thumbnail = False
                 self._emit("thumbnail_done", done)
 
-        self._start(work)
+        try:
+            self._start(work)
+        except Exception as e:
+            self._saving_thumbnail = False      # nothing is saving, so the next try mustn't be turned away
+            return {"ok": False, "error": str(e)}
         return {"ok": True}
 
     def export_stop(self):

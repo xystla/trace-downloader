@@ -637,6 +637,8 @@ def test_an_end_to_end_export_with_an_intro_and_outro_is_as_long_as_all_three(ex
     facts = _facts(exporting_ffmpeg, dest)
     assert abs(facts["duration"] - 5.0) <= 0.1 and facts["audio"] and (facts["width"], facts["height"]) == (640, 360)
     assert abs(facts["frames"] - 150) <= 3 and facts["loudest"] > -30
+    # Progress counts the whole export, intro and outro too: it only goes up, and never past its length.
+    assert seen and seen == sorted(seen) and seen[-1] <= 5.1
 
 
 def test_clips_at_another_rate_and_size_still_join_the_game(exporting_ffmpeg, tmp_path):
@@ -726,3 +728,15 @@ def test_a_real_export_keeps_a_clips_own_sound(exporting_ffmpeg, tmp_path):
     export.export(REAL_GAME, [game], dest, intro=export.Bookend(intro, 1.0, sound=True))
     facts = _facts(exporting_ffmpeg, dest)
     assert abs(facts["duration"] - 4.0) <= 0.1 and facts["audio"] and facts["loudest"] > -30
+
+
+def test_the_bug_leaves_as_the_exported_game_ends_when_the_marks_run_past_the_video(monkeypatch, tmp_path):
+    _fake_export(monkeypatch)
+    asked = []
+    real = export.filter_script
+    monkeypatch.setattr(export, "filter_script", lambda *a, **k: asked.append(k["total"]) or real(*a, **k))
+    export.export(PROJECT, ["/v/game.mp4"], tmp_path / "out.mp4")
+    assert asked[-1] == 1200.0                          # the video holds every mark: the marks' length
+    _silent_game(monkeypatch, duration=1000.0, audio=True)
+    export.export(PROJECT, ["/v/game.mp4"], tmp_path / "out2.mp4")
+    assert asked[-1] == 900.0                           # it ends at 1000 s: 600 + 300 of game, not 1200

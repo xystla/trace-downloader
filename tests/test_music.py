@@ -108,3 +108,10 @@ def test_a_game_file_with_no_picture_still_says_it_cant_be_read(song_5s_then_3s_
     with pytest.raises(RuntimeError, match="couldn't be read"):
         export.video_info(song_5s_then_3s_quiet)
     assert music.length(song_5s_then_3s_quiet) == pytest.approx(8.0, abs=0.1)
+
+
+def test_a_song_ffmpeg_cannot_decode_has_no_end_to_line_up_on(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(music.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=b"", returncode=1))
+    with pytest.raises(RuntimeError, match="no sound could be read"):
+        music.song_end(tmp_path / "broken.mp3")

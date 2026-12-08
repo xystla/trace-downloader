@@ -23,6 +23,7 @@ def ed(monkeypatch, tmp_path):
         id="demo", label="Tiger Sharks", output_dir=lambda base: root, state_path=lambda r: data / "state.json"))
     w._cfg = SimpleNamespace(output_dir=root, combine_halves=False, quality="highest", file_name="")
     w._cancel = threading.Event()
+    w._lengths = {}
     w.module, w.root, w.data = worker, root, data
     w.args = ("demo-7", "2026-09-22", "Rivals")
     w.game_root = root / "2026-09-22_vs-rivals"
@@ -751,3 +752,59 @@ def test_the_previews_music_is_the_exports_cue_from_the_start_of_the_preview(mad
     assert (outro.at, outro.length, outro.start) == (0.0, 10.0, pytest.approx(80.3))
     _with_scenes(made, outro={"music": {"track": "none"}})
     assert made.scene_music(*made.args, "outro") is None
+
+
+# ---- the deferred minors: failures that should say what happened, and tidy up ----
+
+def test_a_frame_that_ffmpeg_cannot_take_says_so_and_leaves_nothing(ed, monkeypatch):
+    _video(ed, "2026-09-22_vs-rivals.mp4")
+    monkeypatch.setattr(ed.module.subprocess, "run",
+                        lambda cmd, **kwargs: SimpleNamespace(returncode=1, stderr="Invalid data found"))
+    with pytest.raises(RuntimeError, match="couldn't take a picture from the video"):
+        ed.edit_frame(*ed.args, 100.0)
+    assert not (ed.game_root / "Edit" / "frame.jpg").exists()
+    assert not list((ed.game_root / "Edit").glob("*.part*"))
+
+
+def test_a_frame_past_the_end_of_the_game_is_refused(ed):
+    _video(ed, "2026-09-22_vs-rivals.mp4")                 # 4480 s long
+    with pytest.raises(RuntimeError, match="That moment isn't in the video."):
+        ed.edit_frame(*ed.args, 5000.0)
+
+
+def test_the_games_length_is_read_once_for_many_frames(ed, monkeypatch):
+    _video(ed, "2026-09-22_vs-rivals.mp4")
+    read = []
+    monkeypatch.setattr(ed.module.export, "video_info", lambda path: read.append(path) or {"duration": 4480.0})
+
+    def run(cmd, **kwargs):
+        Path(cmd[-1]).write_bytes(b"jpeg")
+        return SimpleNamespace(returncode=0, stderr="")
+    monkeypatch.setattr(ed.module.subprocess, "run", run)
+    ed.edit_frame(*ed.args, 100.0)
+    ed.edit_frame(*ed.args, 200.0)
+    assert len(read) == 1
+
+
+def test_a_copy_cut_short_leaves_no_part_file(ed, tmp_path, monkeypatch):
+    song = tmp_path / "song.mp3"
+    song.write_bytes(b"ID3" + b"x" * 100)
+
+    def broken(source, dest):
+        Path(dest).write_bytes(b"ID3")
+        raise OSError("disk full")
+    monkeypatch.setattr(ed.module.shutil, "copyfile", broken)
+    with pytest.raises(RuntimeError, match="can't read that file"):
+        ed.keep_media(str(song), "music")
+    assert list((ed.data / "edit_media").iterdir()) == []
+
+
+def test_a_garbled_remembered_scenes_entry_gives_the_usual_looks(ed):
+    _video(ed, "2026-09-22_vs-rivals.mp4")
+    (ed.data / "edit_teams.json").write_text(json.dumps({"demo": {"name": "Tiger Sharks"}, "demo.scenes": "rubbish"}),
+                                             encoding="utf-8")
+    project = ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]
+    assert project["thumbnail"]["design"] == "floodlights" and project["intro"]["on"] is False
+    (ed.data / "edit_teams.json").write_text(json.dumps({"demo.scenes": {"thumbnail": [1, 2], "intro": None}}),
+                                             encoding="utf-8")
+    assert ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]["outro"]["on"] is False

@@ -214,3 +214,10 @@ def test_a_game_clip_that_carries_over_as_the_usual_background_has_its_usual_loo
         assert {key: bg[key] for key in ("start", "soft", "darken", "sound")} == \
             {key: usual[key] for key in ("start", "soft", "darken", "sound")}
     assert kept["outro"]["background"]["color"] == "#223344"        # the glow's own colour is the person's
+
+
+def test_a_pictures_focal_point_is_always_a_float():
+    from trace_grabber import edit
+    p = edit.clean({})
+    for picture in (p["thumbnail"]["floodlights"]["picture"], p["thumbnail"]["panel"]["picture"]):
+        assert isinstance(picture["x"], float) and isinstance(picture["y"], float)

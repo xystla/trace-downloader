@@ -74,9 +74,12 @@ def loudness(path: Path, cache: Path) -> float:
 
 def song_end(path: Path, threshold: float = 0.03) -> float:
     """Seconds to the last sample louder than `threshold` (0 to 1 of full scale),
-    so a song with a quiet tail ends where its sound does, not where the file does."""
+    so a song with a quiet tail ends where its sound does, not where the file does.
+    Raises RuntimeError when ffmpeg decodes nothing from it."""
     raw = subprocess.run([ffmpeg_path(), "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(RATE),
                           "-f", "s16le", "-"], capture_output=True, **subprocess_flags()).stdout
+    if len(raw) < 2:
+        raise RuntimeError(f"no sound could be read from {Path(path).name}")
     samples = array("h")
     samples.frombytes(raw[:len(raw) // 2 * 2])
     if sys.byteorder == "big":

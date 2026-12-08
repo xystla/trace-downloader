@@ -51,6 +51,7 @@ class Worker:
         self._login_detail = ""  # last login-check detail, surfaced in the UI for diagnostics
         self._thumb_prefix = {}  # team_id -> working URL prefix, learned on first hit
         self._prefixes = {}      # game id -> the URL prefix Trace listed it under
+        self._lengths = {}       # (game file, mtime, size) -> its length in seconds
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._started = threading.Event()
         self._thread.start()
@@ -319,7 +320,7 @@ class Worker:
         except (OSError, ValueError, AttributeError):
             return None
 
-    def _remember_team(self, team, bug=None, scenes=None):
+    def _remember_team(self, team, bug=None, scene_settings=None):
         try:
             known = json.loads(self._edit_teams_path().read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -329,8 +330,8 @@ class Worker:
         known[self._active().id] = team
         if bug is not None:
             known[self._active().id + ".bug"] = bug
-        if scenes is not None:
-            known[self._active().id + ".scenes"] = scenes
+        if scene_settings is not None:
+            known[self._active().id + ".scenes"] = scene_settings
         self._write(self._edit_teams_path(), json.dumps(known, indent=1).encode("utf-8"))
 
     def edit_looks(self):
@@ -387,8 +388,11 @@ class Worker:
             if not dest.is_file():
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 part = dest.with_suffix(".part")
-                shutil.copyfile(source, part)
-                part.replace(dest)
+                try:
+                    shutil.copyfile(source, part)
+                    part.replace(dest)
+                finally:
+                    part.unlink(missing_ok=True)       # a copy cut short isn't left behind
         except OSError:
             raise RuntimeError("TraceDown can't read that file.") from None
         return name
@@ -404,18 +408,36 @@ class Worker:
     def edit_frame(self, game_id, date, opponent, t):
         """One picture from the game at recording time `t` seconds, kept as Edit/frame.jpg."""
         files = self._edit_files(game_id, date, opponent)
-        lengths = [export.video_info(f)["duration"] for f in files]
-        found = export.pieces([(t, t + 0.1)], list(zip(files, lengths)))
+        found = export.pieces([(t, t + 0.1)], list(zip(files, self._durations(files))))
         if not found:
             raise RuntimeError("That moment isn't in the video.")
         piece = found[0]
         dest = self._folders(game_id, date, opponent).root / edit.FOLDER / "frame.jpg"
         dest.parent.mkdir(parents=True, exist_ok=True)
-        with tools.complete_or_nothing(dest) as part:
-            subprocess.run([tools.ffmpeg_path(), "-hide_banner", "-ss", f"{piece.start:.3f}", "-i", str(piece.path),
-                            "-frames:v", "1", "-q:v", "2", "-y", str(part)],
-                           capture_output=True, text=True, **tools.subprocess_flags())
+        try:
+            with tools.complete_or_nothing(dest) as part:
+                done = subprocess.run([tools.ffmpeg_path(), "-hide_banner", "-ss", f"{piece.start:.3f}", "-i",
+                                       str(piece.path), "-frames:v", "1", "-q:v", "2", "-y", str(part)],
+                                      capture_output=True, text=True, **tools.subprocess_flags())
+                if done.returncode != 0:
+                    LOG.info("frame at %.3f s failed (ffmpeg exit %s): %s", t, done.returncode,
+                             " | ".join((done.stderr or "").strip().splitlines()[-3:]))
+                    raise RuntimeError
+        except (RuntimeError, OSError):
+            raise RuntimeError("TraceDown couldn't take a picture from the video at that moment.") from None
         return dest
+
+    def _durations(self, files):
+        """Each game file's length, read once while the file stays as it is."""
+        cache = self._lengths
+        out = []
+        for f in files:
+            stat = Path(f).stat()
+            key = (str(f), stat.st_mtime_ns, stat.st_size)
+            if key not in cache:
+                cache[key] = export.video_info(f)["duration"]
+            out.append(cache[key])
+        return out
 
     def edit_crest_images(self, game_id, date, opponent, shown):
         """The pictures for the crests `shown` asks for, for drawing the score bug."""
@@ -548,8 +570,7 @@ class Worker:
             files["background"] = self.media_path(bg["file"])
         elif bg["kind"] in ("stadium", "video", "game"):
             game = self._edit_files(game_id, date, opponent) if bg["kind"] == "game" else []
-            behind = scene_render.background_for(settings, kind, game, [export.video_info(f)["duration"] for f in game],
-                                                 self.media_path)
+            behind = scene_render.background_for(settings, kind, game, self._durations(game), self.media_path)
             if behind.path is not None:
                 files.update(video=behind.path, video_start=behind.start, video_speed=behind.speed)
         return files
@@ -644,9 +665,9 @@ class Worker:
         project = edit.load(folders.root)
         if project is None:
             raise RuntimeError("There is no edit for this game yet.")
-        segments = edit.outline(project["marks"])[0]
+        played = edit.outline(project["marks"])[0]
         dest = folders.edited / f"{self._game_name(files)} thumbnail.jpg"
-        scene_render.save_thumbnail(scenes.look(project, "thumbnail"), scenes.facts(project, segments),
+        scene_render.save_thumbnail(scenes.look(project, "thumbnail"), scenes.facts(project, played),
                                     self.scene_files(game_id, date, opponent, project, "thumbnail"), dest)
         return str(dest)
 
@@ -674,7 +695,7 @@ class Worker:
         if not made:
             export.export(project, files, dest, quality, on_progress, on_proc, crests=crests, sound=sound)
             return str(dest)
-        segments, problems = edit.outline(project["marks"])
+        played, problems = edit.outline(project["marks"])
         if problems:
             raise RuntimeError(problems[0])         # before minutes go on drawing the intro
         note = on_note or (lambda text: None)
@@ -690,8 +711,8 @@ class Worker:
         size = tuple(max(2, infos[0][side] - infos[0][side] % 2) for side in ("width", "height"))
         fps = infos[0]["fps"]
         # The game as the export plays it: less than the marks say when they run past the video.
-        game_len = sum(piece.length for piece in export.pieces(segments, list(zip(files, durations))))
-        facts = scenes.facts(project, segments)
+        game_len = sum(piece.length for piece in export.pieces(played, list(zip(files, durations))))
+        facts = scenes.facts(project, played)
         frames = {kind: round(project[kind]["length"] * fps) for kind in made}
         with tempfile.TemporaryDirectory(prefix="tracedown-scenes-") as work:
             ends, done, shown = {}, 0, [None]

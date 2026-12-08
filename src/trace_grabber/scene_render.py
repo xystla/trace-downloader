@@ -133,6 +133,8 @@ def save_thumbnail(look, facts, assets, dest) -> Path:
             data = renderer.jpeg(quality)
             if len(data) < THUMBNAIL_LIMIT:
                 break
+        else:
+            LOG.info("thumbnail is %d bytes even at quality %d; saved as it is", len(data), QUALITIES[-1])
     with tools.complete_or_nothing(dest) as part:
         part.write_bytes(data)
     return dest
@@ -332,6 +334,20 @@ def _stop_if(cancelled) -> None:
         raise RuntimeError("Stopped.")
 
 
+def _feed(proc, picture) -> bool:
+    """Hand ffmpeg one frame (or with None, the end of them); False once it has stopped
+    taking them (BrokenPipeError; EINVAL on Windows). Only the pipe's errors are caught
+    here, so a frame that fails to draw reports its own error."""
+    try:
+        if picture is None:
+            proc.stdin.close()
+        else:
+            proc.stdin.write(picture)
+        return True
+    except OSError:
+        return False
+
+
 def _pipe(renderer, cmd, frames: int, every: float, log: Path, progress_cb, cancelled, kind) -> None:
     """Draw each frame and hand it to ffmpeg, then wait for it to finish the clip; stop
     it (and raise) on a cancel, a failure, or when it takes far too long to finish."""
@@ -339,17 +355,17 @@ def _pipe(renderer, cmd, frames: int, every: float, log: Path, progress_cb, canc
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=said,
                                 **tools.subprocess_flags())
         try:
-            try:
-                for n in range(frames):
-                    _stop_if(cancelled)
-                    renderer.at(n / every)
-                    picture = renderer.png()
-                    proc.stdin.write(with_alpha(picture) if n == 0 and renderer.transparent else picture)
-                    if progress_cb is not None:
-                        progress_cb(n + 1, frames)
-                proc.stdin.close()
-            except OSError:                     # ffmpeg has stopped taking frames (BrokenPipeError; EINVAL on Windows)
-                pass
+            for n in range(frames):
+                _stop_if(cancelled)
+                renderer.at(n / every)
+                picture = renderer.png()
+                if n == 0 and renderer.transparent:
+                    picture = with_alpha(picture)
+                if not _feed(proc, picture):
+                    break
+                if progress_cb is not None:
+                    progress_cb(n + 1, frames)
+            _feed(proc, None)
             deadline = time.monotonic() + finishing_time(frames)
             while True:
                 try:
