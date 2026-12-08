@@ -35,12 +35,13 @@ class Piece:
 def video_info(path) -> dict:
     """What the export needs to know about a video: its length, size, frame rate,
     overall bitrate and those of its picture and sound (kbit/s, None where not
-    stated) and whether it has sound."""
+    stated) and whether it has sound. A file with no picture (a song) reads with
+    width and height 0 and the usual 30 fps."""
     said = subprocess.run([ffmpeg_path(), "-hide_banner", "-i", str(path)],
                           capture_output=True, text=True, **subprocess_flags()).stderr
     length = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", said)
     size = re.search(r"Video:.*?, (\d{2,5})x(\d{2,5})[ ,\[]", said)
-    if not length or not size:
+    if not length:
         raise RuntimeError("That video couldn't be read.")
     rate = re.search(r"bitrate: (\d+) kb/s", said)
     picture = re.search(r"Video:[^\n]*?, (\d+) kb/s", said)
@@ -48,7 +49,7 @@ def video_info(path) -> dict:
     frames = re.search(r"Video:.*?, (\d+(?:\.\d+)?) fps", said)
     hours, minutes, seconds = length.groups()
     return {"duration": round(int(hours) * 3600 + int(minutes) * 60 + float(seconds), 3),
-            "width": int(size.group(1)), "height": int(size.group(2)),
+            "width": int(size.group(1)) if size else 0, "height": int(size.group(2)) if size else 0,
             "bitrate": int(rate.group(1)) if rate else None, "audio": "Audio:" in said,
             "video_bitrate": int(picture.group(1)) if picture else None,
             "audio_bitrate": int(sound.group(1)) if sound else None,
