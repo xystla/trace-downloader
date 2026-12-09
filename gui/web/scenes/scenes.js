@@ -403,14 +403,20 @@
 
   // The Editor's background <video> (assets.video) kept at the moment shown: from the
   // background's start, or for a clip from the game from where it stood when handed
-  // over, at half speed. A playing video is only moved when it has drifted.
+  // over, at half speed. A playing video runs free and is only moved when it is well
+  // off (the preview started again, or was moved along): every move makes WebKit stall
+  // for a moment, after which a tight limit would move it again, and again (a few
+  // frames a second). Nor is it moved while it is still getting to the last place.
+  const OFF_BY = 1.0;        // seconds a playing background video may be off before it is moved
   function seek(scene, t) {
     const video = scene.assets.video;
-    if (!video || !scene.video) return;
+    if (!video || !scene.video || video.seeking) return;
     const game = scene.look.background.kind === "game";
     let want = (game ? scene.videoFrom || 0 : scene.look.background.start) + t * (game ? 0.5 : 1);
     if (video.duration) want %= video.duration;
-    if (Math.abs(video.currentTime - want) > (video.paused ? 0.001 : 0.25)) video.currentTime = want;
+    let off = Math.abs(video.currentTime - want);
+    if (video.duration) off = Math.min(off, video.duration - off);       // just past its end is just after its start
+    if (off > (video.paused ? 0.001 : OFF_BY)) video.currentTime = want;
   }
 
   // The thumbnail's picture as the thumbnail frames it (zoom and focal point), or the
