@@ -27,14 +27,15 @@ jobs:
           python-version: "3.12"
       - name: Install deps
         run: pip install -e ".[dev]"
+      # Before the tests: the export, music and clip tests run the ffmpeg that ships.
+      - name: Fetch ffmpeg
+        run: python packaging/fetch_ffmpeg.py
       - name: Test
         run: python -m pytest -q
       - name: Check Python syntax
         run: python -m compileall -q src gui packaging
       - name: Icons
         run: python assets/make_icon.py
-      - name: Fetch ffmpeg
-        run: python packaging/fetch_ffmpeg.py
       - name: Fetch Chromium (bundled, Windows only)
         # Bundled only on Windows: it removes the first-run download that pops a
         # console window there. On macOS, PyInstaller ad-hoc-codesigns every

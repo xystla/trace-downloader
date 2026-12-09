@@ -372,7 +372,7 @@ def test_whats_new_is_offered_once_after_updating(updater, tmp_path, monkeypatch
 
 
 def test_everything_saved_for_a_game_can_be_played_inside_the_app(api):
-    api._media = SimpleNamespace(url_for=lambda path: "http://127.0.0.1:1/tok/" + str(path).rsplit("/", 1)[-1])
+    api._media = SimpleNamespace(url_for=lambda path: "http://127.0.0.1:1/tok/" + Path(path).name)
     saved = {"full": ["/v/g_half1.mp4", "/v/g_half2.mp4"], "reel": "/v/H/Team Highlight Reel.mp4",
              "clips": [{"label": "Shot · 1st half 4:55", "path": "/v/H/01.mp4", "half": 1, "start": 295}],
              "recaps": [{"label": "#10", "path": "/v/P/player-10.mp4"}]}
@@ -861,7 +861,7 @@ def test_a_bookmark_that_cannot_be_saved_says_why(api):
 
 
 def test_an_exported_clip_comes_back_ready_to_play(api):
-    api._media = SimpleNamespace(url_for=lambda path: "http://127.0.0.1:1/tok/" + str(path).rsplit("/", 1)[-1])
+    api._media = SimpleNamespace(url_for=lambda path: "http://127.0.0.1:1/tok/" + Path(path).name)
     asked = []
     api._worker.export_clip = lambda *args: asked.append(args) or "/v/g/My Clips/half2_12m04s-12m31s.mp4"
     assert api.export_clip("t-1", "g_half2.mp4", 724.5, 751.5) == {
@@ -877,7 +877,7 @@ def test_a_clip_that_fails_says_why(api):
 
 
 def test_your_own_clips_can_be_played_in_the_app(api):
-    api._media = SimpleNamespace(url_for=lambda path: "http://127.0.0.1:1/tok/" + str(path).rsplit("/", 1)[-1])
+    api._media = SimpleNamespace(url_for=lambda path: "http://127.0.0.1:1/tok/" + Path(path).name)
     api._worker.game_media = lambda game_id, date, opponent: {
         "full": [], "reel": None, "clips": [], "recaps": [],
         "mine": [{"label": "0:10 – 0:20", "path": "/v/g/My Clips/00m10s-00m20s.mp4"}]}
@@ -1131,7 +1131,7 @@ def test_the_tray_menu_is_only_redrawn_when_what_it_says_changes(auto, tmp_path)
 def editor(api, monkeypatch):
     """The API with an editor-ready stub worker. Threads run at once, in line."""
     from gui import app
-    api._media = SimpleNamespace(url_for=lambda path: "http://127.0.0.1:1/tok/" + str(path).rsplit("/", 1)[-1])
+    api._media = SimpleNamespace(url_for=lambda path: "http://127.0.0.1:1/tok/" + Path(path).name)
     api._start = lambda work: work()
     api.project = {"home": {"name": "T", "code": "TIG", "color": "#16a05a"},
                    "away": {"name": "Rovers", "code": "ROV", "color": "#1e5ac8"},
