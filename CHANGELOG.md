@@ -3,7 +3,7 @@
 What changed in each version of TraceDown. The app shows a version's list the
 first time it opens after updating, and the same list becomes the release notes.
 
-## Unreleased
+## 1.7.0
 - Thumbnails in the Editor: a new Thumbnail fold makes a YouTube-sized picture for the game in one of three designs. Floodlights puts a big title over both crests with VS between them and the match details in bubbles along the bottom. Team colours gives each team half the picture in its own colours. Match panel lays a slanted panel with a "FULL MATCH" headline over a picture or a frame from the game.
 - While the Thumbnail fold is open, the Editor's video shows the thumbnail as it will look, and it changes as you change it: the match details (title, date, kickoff, ground), each team's colours and crest, every line of text with its own font and colour, and the picture behind it, which you can drag into place.
 - Save thumbnail… keeps the thumbnail as a JPEG in the game's Edited folder, beside the export.
@@ -14,6 +14,10 @@ first time it opens after updating, and the same list becomes the release notes.
 - While the Intro or Outro fold is open, the Editor's video plays it with its music, and runs on into the game (or in from it) where the music overlaps the game, so you can hear how they meet.
 - The next game you edit starts with your last thumbnail, intro and outro, Add intro and Add outro included. This game's title, kickoff and ground, the opponent's colours and a clip from the game stay with this game.
 - "Export without sound" still leaves out the game's own sound, including in a clip from the game behind an intro or outro. The intro's and outro's music stays.
+- The Intro and Outro folds each have a switch at the top to put them in the export or leave them out, the same switch as Add intro and Add outro under Export. An intro or outro that is switched off is kept for when you turn it back on.
+- Settings has a new "Intros and outros" switch. Turned off, the Editor hides the Intro and Outro folds and no export gets one.
+- Using the timeline while the Thumbnail, Intro or Outro fold is open folds it away and shows the game, so you can find a moment and then open the fold again to use it.
+- A team with a light colour gets dark letters on its plain crest, so its short name can be read.
 
 ## 1.6.3
 - Fixed a download that failed at the same spot every time, however often it was resumed. Trace's server sometimes can't hand over one short piece of a game's video; TraceDown now fetches that piece from Trace's second copy of the video instead of giving up.
