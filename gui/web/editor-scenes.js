@@ -504,20 +504,34 @@
 
   // While the music plays it keeps the time, and the preview follows it. WebKit takes a moment
   // to start a song and stalls on every move, so a song moved whenever it fell a little behind
-  // the preview's own clock never caught up: it stuttered from one move to the next.
+  // the preview's own clock never caught up: it stuttered from one move to the next. Nor is the
+  // picture snapped to the song: while a song starts or moves the picture waits for it, and a
+  // small drift is taken up a little each frame, so the picture never jumps back.
   const MUSIC_OFF = 1.0;      // seconds the music may be off the preview before it is moved
   const MUSIC_SLACK = 0.05;   // the preview's own clock is smoother: it is put right only past this
+  const MUSIC_STEP = 0.008;   // the most it is put right in a frame: less than a frame lasts
+  const MUSIC_WAIT = 1.5;     // seconds the picture waits for a song that was started or moved
   let heard = -1;             // where the song was at the last frame, to tell that it is playing
+  let waitFrom = 0;           // when the song was started or moved, while the picture waits for it
   function heardAt(kind, t) {
-    const c = cues[kind].cue;
-    if (!c || !c.url || music.dataset.src !== c.url || music.paused || music.seeking) { heard = -1; return t; }
-    const now = music.currentTime, moving = heard >= 0 && now !== heard;
-    heard = now;
-    const at = c.at + now - c.start;
-    const off = Math.abs(at - t);
-    if (!moving || off <= MUSIC_SLACK || off > MUSIC_OFF) return t;
-    play.from = performance.now() - at * 1000;
-    return at;
+    const c = cues[kind].cue, now = performance.now();
+    const ours = !!(c && c.url && music.dataset.src === c.url && !music.paused);
+    const at = ours && !music.seeking ? music.currentTime : -1;
+    const moving = at >= 0 && heard >= 0 && at !== heard;
+    heard = at;
+    if (waitFrom) {
+      if (ours && !moving && now - waitFrom < MUSIC_WAIT * 1000) {
+        play.from = now - play.t * 1000;
+        return play.t;
+      }
+      waitFrom = 0;
+    }
+    if (!moving) return t;
+    const off = c.at + at - c.start - t;
+    if (Math.abs(off) <= MUSIC_SLACK || Math.abs(off) > MUSIC_OFF) return t;
+    const step = Math.max(-MUSIC_STEP, Math.min(MUSIC_STEP, off));
+    play.from -= step * 1000;
+    return t + step;
   }
 
   // The scene's music (from scene_music): heard from `at` for `length` seconds, from `start` into
@@ -533,9 +547,11 @@
     if (music.dataset.src !== c.url) { music.dataset.src = c.url; music.src = c.url; }
     if (music.paused) {
       music.currentTime = want;
-      music.play().catch(() => {});
+      waitFrom = performance.now();
+      music.play().catch(() => { waitFrom = 0; });
     } else if (!music.seeking && Math.abs(music.currentTime - want) > MUSIC_OFF) {
       music.currentTime = want;
+      waitFrom = performance.now();
     }
     let k = 1;
     if (c.fade_in > 0 && m < c.fade_in) k = m / c.fade_in;
