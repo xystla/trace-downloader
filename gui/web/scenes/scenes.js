@@ -604,11 +604,12 @@
       layers.forEach(k => root.appendChild(k));
       scene.back = {layers: layers, origin: [50, 50], push: [1, 1], secs: look.length};
     }
-    const halves = lay !== "split" ? [] : ["home", "away"].map(side => {
+    // The halves are there from the first frame: sliding in, they showed what was behind them
+    // for a moment, which looked like a glitch. What is on them comes in as before.
+    if (lay === "split") ["home", "away"].forEach(side => {
       const team = teams[side], half = h("div", "td-half td-half-" + side);
       half.style.background = look.gradient ? "linear-gradient(100deg," + team.color + "," + team.color2 + ")" : team.color;
       root.appendChild(half);
-      return half;
     });
     const drift = h("div", "td-drift");
     drift.style.background = pattern(bg.pattern, "rgba(255,255,255,.07)", "rgba(255,255,255,.12)", TEAM_DOTS, SCENE_LINES) || "none";
@@ -663,9 +664,6 @@
       return count;
     };
     scene.draw = t => {
-      halves.forEach((half, i) => {
-        half.style.transform = "translateX(" + (i ? 100 : -100) * (1 - step(t, i * 0.15, 0.6, SLIDE)) + "%)";
-      });
       drift.style.transform = "translateX(" + (bg.motion === "moving" ? -DRIFT * cycle(t, 6) : 0) + "px)";
       if (plate) plate.style.transform = "scaleX(" + step(t, 0.1, 0.6, SLIDE) + ")";
       top.style.opacity = step(t, 0.2, 0.5);

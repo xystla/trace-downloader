@@ -563,7 +563,7 @@ class Worker:
         if kind == "thumbnail":
             files.update(self._thumbnail_pictures(root, settings))
             return files
-        bg = settings["background"]
+        bg = scenes.look(project, kind)["background"]           # as drawn: the Split outro has none
         files.update(background=None, video=None, video_start=0.0, video_speed=1.0, music=self._song(settings["music"]))
         if bg["kind"] == "thumb":
             # The thumbnail's picture is the one its chosen design shows.

@@ -240,6 +240,9 @@ def look(project: dict, kind: str) -> dict:
         # "The thumbnail's picture" behind it is framed as the thumbnail's design frames it.
         thumb = project["thumbnail"]
         settings["background"]["thumb_picture"] = copy.deepcopy(thumb[thumb["design"]]["picture"])
+    if kind == "outro" and settings["layout"] == "split":
+        # The halves cover the whole picture: nothing behind them is drawn, played or heard.
+        settings["background"]["kind"] = "plain"
     return settings
 
 

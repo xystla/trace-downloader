@@ -533,6 +533,8 @@
                     <button type="button" data-value="fade">Fade to black</button><button type="button" data-value="cut">Cut</button></div></div>
               </div>
               <div class="sc-pane" data-tab="background">
+                <p class="caption" data-only="split">The two halves cover the picture, so Split has no background, only a pattern over the halves.</p>
+                <div data-only="classic bar">
                 <label class="ed-look"><span>Picture</span><select data-set="background.kind" aria-label="What is behind the score">
                   <option value="glow">Team colours glow</option><option value="blend">Team colours, blended</option>
                   <option value="slant">Team colours, slanted split</option><option value="halves">Team colours, straight split</option>
@@ -543,11 +545,12 @@
                 <div data-backgrounds></div>
                 <label class="switch sc-switch"><span>Soft focus<small>Blurs what is behind, so the words stand out.</small></span><input type="checkbox" data-set="background.soft"></label>
                 <label class="ed-look"><span>Darken</span><input type="range" min="0" max="100" step="1" data-set="background.darken" aria-label="How much darker the background is"><output></output></label>
+                </div>
                 <label class="ed-look"><span>Pattern</span><select data-set="background.pattern" data-patterns aria-label="The pattern over the background"></select></label>
                 <div class="ed-look" data-when="background.pattern=lines|hoops|dots|zigzag|checks"><span>Motion</span>
                   <div class="seg-toggle sc-choice" data-set="background.motion">
                     <button type="button" data-value="moving">Moving</button><button type="button" data-value="still">Still</button></div></div>
-                <label class="sc-field" data-when="background.kind=video|game"><span>Background video sound</span><select data-set="background.sound" data-sounds aria-label="Background video sound"></select></label>
+                <div data-only="classic bar"><label class="sc-field" data-when="background.kind=video|game"><span>Background video sound</span><select data-set="background.sound" data-sounds aria-label="Background video sound"></select></label></div>
               </div>
               <div class="sc-pane" data-tab="text">
                 <div class="sc-texts"></div>

@@ -124,6 +124,8 @@
       const thumb = project.thumbnail;
       look.background.thumb_picture = clone(thumb[thumb.design].picture);
       if (usual) look.background = Object.assign(clone(USUAL_BACKGROUND[kind]), { thumb_picture: look.background.thumb_picture });
+      // The Split outro's halves cover the whole picture: nothing behind them is drawn, played or heard (scenes.look).
+      if (kind === "outro" && look.layout === "split") look.background.kind = "plain";
     }
     return look;
   }

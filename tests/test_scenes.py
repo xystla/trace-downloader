@@ -63,6 +63,15 @@ def test_the_look_fills_team_colours_from_the_score_bug():
     assert p["thumbnail"]["teams"]["home"]["color"] is None             # the project itself is left alone
 
 
+def test_the_split_outro_has_nothing_behind_its_halves():
+    p = edit.clean({"home": {"name": "Aliso", "color": "#2d0a3c"}})
+    p["outro"]["background"]["kind"] = "video"
+    assert scenes.look(p, "outro")["background"]["kind"] == "video"
+    p["outro"]["layout"] = "split"
+    assert scenes.look(p, "outro")["background"]["kind"] == "plain"
+    assert p["outro"]["background"]["kind"] == "video"                  # kept for the other layouts
+
+
 def test_the_facts_are_the_teams_and_the_match():
     p = edit.clean({"home": {"name": "Aliso", "color": "#2d0a3c"}, "thumbnail": {"match": {"title": "Final"}}})
     f = scenes.facts(p, [])
