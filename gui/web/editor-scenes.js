@@ -354,6 +354,7 @@
     play.on = true;
     play.from = performance.now() - t * 1000;
     play.t = t;
+    music.pause();                 // a jump starts the song again where the preview is now
     playButton.textContent = "Pause";
     playButton.title = "Pause the preview.";
     player.classList.remove("is-paused");
@@ -404,7 +405,7 @@
     const kind = showing, s = settings(kind);
     if (!kind || kind === "thumbnail" || !ready(s) || !stage) return;
     const span = lengths(kind);
-    if (play.on) play.t = ((performance.now() - play.from) / 1000) % span.all;
+    if (play.on) play.t = heardAt(kind, ((performance.now() - play.from) / 1000) % span.all);
     const t = play.t;
     // The intro is followed by the game; the outro comes in from it.
     const gameAt = kind === "intro" ? t - span.scene : t;
@@ -494,6 +495,24 @@
     if (seekBack && ed.id === play.of) edSeek(play.home);
   }
 
+  // While the music plays it keeps the time, and the preview follows it. WebKit takes a moment
+  // to start a song and stalls on every move, so a song moved whenever it fell a little behind
+  // the preview's own clock never caught up: it stuttered from one move to the next.
+  const MUSIC_OFF = 1.0;      // seconds the music may be off the preview before it is moved
+  const MUSIC_SLACK = 0.05;   // the preview's own clock is smoother: it is put right only past this
+  let heard = -1;             // where the song was at the last frame, to tell that it is playing
+  function heardAt(kind, t) {
+    const c = cues[kind].cue;
+    if (!c || !c.url || music.dataset.src !== c.url || music.paused || music.seeking) { heard = -1; return t; }
+    const now = music.currentTime, moving = heard >= 0 && now !== heard;
+    heard = now;
+    const at = c.at + now - c.start;
+    const off = Math.abs(at - t);
+    if (!moving || off <= MUSIC_SLACK || off > MUSIC_OFF) return t;
+    play.from = performance.now() - at * 1000;
+    return at;
+  }
+
   // The scene's music (from scene_music): heard from `at` for `length` seconds, from `start` into
   // the song, as loud as it is levelled to, faded in and out by stepping its volume.
   function song(kind, t) {
@@ -508,7 +527,7 @@
     if (music.paused) {
       music.currentTime = want;
       music.play().catch(() => {});
-    } else if (!music.seeking && Math.abs(music.currentTime - want) > 0.3) {
+    } else if (!music.seeking && Math.abs(music.currentTime - want) > MUSIC_OFF) {
       music.currentTime = want;
     }
     let k = 1;
