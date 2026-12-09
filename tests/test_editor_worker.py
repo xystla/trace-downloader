@@ -808,3 +808,12 @@ def test_a_garbled_remembered_scenes_entry_gives_the_usual_looks(ed):
     (ed.data / "edit_teams.json").write_text(json.dumps({"demo.scenes": {"thumbnail": [1, 2], "intro": None}}),
                                              encoding="utf-8")
     assert ed.edit_open(*ed.args, "Tiger Sharks", "Rivals")["project"]["outro"]["on"] is False
+
+
+def test_intros_and_outros_switched_off_in_settings_are_left_out_of_the_export(made):
+    _with_scenes(made, intro={"on": True}, outro={"on": True})
+    made._cfg.intro_outro = False
+    made.export_edit(*made.args, "best")
+    assert made.clips == []
+    (joined,) = made.joined
+    assert joined.intro is None and joined.outro is None

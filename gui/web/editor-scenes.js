@@ -1000,13 +1000,19 @@
   }
   el("scReset").onclick = () => reset("thumbnail", el("scReset"));
 
-  // Add intro and Add outro, in the Export fold.
-  [["intro", el("scIntroOn")], ["outro", el("scOutroOn")]].forEach(([kind, box]) => {
+  // Add intro and Add outro: in the Export fold, and at the top of the Intro and Outro panels.
+  const onBoxes = (kind) => [el(kind === "intro" ? "scIntroOn" : "scOutroOn"),
+                             ...document.querySelectorAll(`[data-on="${kind}"]`)];
+  function showOn(kind) {
+    const on = !!(settings(kind) || {}).on;
+    onBoxes(kind).forEach((b) => { b.checked = on; });
+  }
+  KINDS.filter((kind) => kind !== "thumbnail").forEach((kind) => onBoxes(kind).forEach((box) => {
     box.onchange = () => {
-      if (!ready(settings(kind))) { box.checked = !!(settings(kind) || {}).on; return; }
-      change(kind, (s) => { s.on = box.checked; });
+      if (ready(settings(kind))) change(kind, (s) => { s.on = box.checked; });
+      showOn(kind);
     };
-  });
+  }));
 
   // ---- what app.js calls -----------------------------------------------------
 
@@ -1029,8 +1035,8 @@
     if (showing === "intro" || showing === "outro") cueFor(showing, project);
     if (rev !== sent && local) Object.assign(project, JSON.parse(local));     // changed again since that save was sent: keep the newer
     KINDS.forEach(controls);
-    el("scIntroOn").checked = !!(project.intro && project.intro.on);
-    el("scOutroOn").checked = !!(project.outro && project.outro.on);
+    showOn("intro");
+    showOn("outro");
     opened(null);                    // a game just opened under an open fold: its scene shows
     draw();
   }
@@ -1039,10 +1045,11 @@
   // Not in the Fullscreen Editor, where the folds are hidden: the game shows there. Nor while the
   // Editor is out of sight (another view, or no game open), so nothing plays unseen.
   function opened(changed) {
-    const open = Array.prototype.filter.call(document.querySelectorAll(".sc-fold"), (f) => f.open);
+    // Only panels that can be seen count: Settings may have hidden the Intro and Outro.
+    const open = Array.prototype.filter.call(document.querySelectorAll(".sc-fold"), (f) => f.open && f.offsetParent);
     let kind = null;
     if (edFocus || !el("edBody").offsetParent) kind = null;
-    else if (changed && changed.open && changed.dataset.scene) kind = changed.dataset.scene;
+    else if (changed && changed.open && changed.offsetParent && changed.dataset.scene) kind = changed.dataset.scene;
     else if (open.some((f) => f.dataset.scene === showing)) kind = showing;
     else if (open.length) kind = open[0].dataset.scene;
     show(kind);

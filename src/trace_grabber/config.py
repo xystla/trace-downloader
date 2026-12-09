@@ -13,6 +13,7 @@ class Config:
     combine_halves: bool = True
     mute_downloads: bool = False      # save full-game videos without their sound
     file_name: str = ""      # the person's pattern for naming full-game videos; empty = the built-in names
+    intro_outro: bool = True     # the Editor offers intros and outros; off, they're hidden and never exported
 
 def load_config(path: Path) -> Config:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
@@ -31,4 +32,5 @@ def load_config(path: Path) -> Config:
         combine_halves=combine,
         mute_downloads=bool(data.get("mute_downloads", False)),
         file_name=str(data.get("file_name") or ""),
+        intro_outro=data.get("intro_outro", True) is not False,
     )

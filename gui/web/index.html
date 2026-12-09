@@ -408,8 +408,9 @@
               </div>
             </details>
           </div>
-          <div class="card ed-card">
+          <div class="card ed-card sc-card">
             <details class="ed-fold ed-fold-card sc-fold" data-fold="intro" data-scene="intro"><summary>Intro</summary>
+              <label class="switch sc-on"><span>Add the intro to the export<small>Off: the export starts with the game. Your intro is kept for when you turn it on.</small></span><input type="checkbox" data-on="intro" aria-label="Add the intro to the export"></label>
               <div class="sc-designs sc-two" role="group" aria-label="The intro's scene">
                 <button type="button" data-value="teams"><i class="sc-mini sc-mini-teams"></i>Teams<small>then the game</small></button>
                 <button type="button" data-value="vs"><i class="sc-mini sc-mini-floodlights"></i>Match-up<small>then the game</small></button>
@@ -497,8 +498,9 @@
               </div>
             </details>
           </div>
-          <div class="card ed-card">
+          <div class="card ed-card sc-card">
             <details class="ed-fold ed-fold-card sc-fold" data-fold="outro" data-scene="outro"><summary>Outro</summary>
+              <label class="switch sc-on"><span>Add the outro to the export<small>Off: the export ends with the game. Your outro is kept for when you turn it on.</small></span><input type="checkbox" data-on="outro" aria-label="Add the outro to the export"></label>
               <div class="sc-designs" role="group" aria-label="The outro's layout">
                 <button type="button" data-value="classic"><i class="sc-mini sc-mini-classic"></i>Score in the middle</button>
                 <button type="button" data-value="bar"><i class="sc-mini sc-mini-bar"></i>Scoreboard bar</button>
@@ -600,6 +602,7 @@
           </select>
         </label>
         <label class="switch"><span>Combine both halves into one file</span><input type="checkbox" id="combine"></label>
+        <label class="switch"><span>Intros and outros<small>Off: the Editor hides the Intro and Outro panels, and no export gets one.</small></span><input type="checkbox" id="intros"></label>
         <label class="switch"><span>Save full games without sound<small>For games downloaded from now on. Highlights and recaps keep their sound.</small></span><input type="checkbox" id="mute"></label>
         <label class="switch"><span>Download new games automatically<small>For games added from now on. TraceDown keeps running in the background to do this.</small></span><input type="checkbox" id="auto"></label>
         <div id="autoOptions" class="auto-options" hidden>

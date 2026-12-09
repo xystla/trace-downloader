@@ -37,6 +37,7 @@ async function refresh() {
   if (s.settings) el("quality").value = s.settings.quality;
   if (s.settings) el("combine").checked = s.settings.combine !== false;
   if (s.settings) el("mute").checked = s.settings.mute === true;
+  if (s.settings) showIntros(s.settings.intros !== false);
   if (s.settings) { el("fileName").value = s.settings.file_name || ""; showFileNamePreview(); }
   if (s.settings && s.settings.output_dir) {
     el("outDir").textContent = s.settings.output_dir;
@@ -2902,6 +2903,13 @@ el("fileName").onchange = (e) => api().save_settings({ file_name: e.target.value
 el("theme").value = document.documentElement.dataset.theme || "system";
 el("theme").onchange = (e) => setTheme(e.target.value);
 el("combine").onchange = (e) => api().save_settings({ combine: e.target.checked });
+// Intros and outros on or off: off hides their panels and switches (and the export leaves them out).
+function showIntros(on) {
+  el("intros").checked = on;
+  document.body.classList.toggle("no-intros", !on);
+  if (window.edScenes) edScenes.opened(null);          // a hidden panel's scene doesn't stay over the video
+}
+el("intros").onchange = (e) => { showIntros(e.target.checked); api().save_settings({ intros: e.target.checked }); };
 el("mute").onchange = (e) => api().save_settings({ mute: e.target.checked });
 // Run on first ready, and also if the API is already present (e.g. after a
 // page reload from the setup screen, where pywebviewready won't fire again).

@@ -62,3 +62,11 @@ def test_videos_keep_their_sound_unless_told_otherwise(tmp_path):
     assert load_config(cfg_file).mute_downloads is False
     cfg_file.write_text("output_dir: ~/x\ncheck_interval_hours: 3\nquality: highest\nmute_downloads: true\n" + _TEAM_URLS)
     assert load_config(cfg_file).mute_downloads is True
+
+
+def test_intros_and_outros_are_offered_unless_switched_off(tmp_path):
+    cfg_file = tmp_path / "config.yaml"
+    cfg_file.write_text("output_dir: ~/x\ncheck_interval_hours: 3\nquality: highest\n" + _TEAM_URLS)
+    assert load_config(cfg_file).intro_outro is True
+    cfg_file.write_text("output_dir: ~/x\ncheck_interval_hours: 3\nquality: highest\nintro_outro: false\n" + _TEAM_URLS)
+    assert load_config(cfg_file).intro_outro is False

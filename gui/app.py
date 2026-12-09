@@ -97,7 +97,7 @@ class Api:
             "auto_options": self.auto_options(),
             "settings": {"output_dir": str(cfg.output_dir), "quality": cfg.quality, "combine": cfg.combine_halves,
                          "mute": cfg.mute_downloads,
-                         "file_name": cfg.file_name},
+                         "file_name": cfg.file_name, "intros": cfg.intro_outro},
             "version": paths.APP_VERSION,
         }
 
@@ -1166,6 +1166,8 @@ class Api:
             data["combine_halves"] = bool(settings["combine"])
         if "mute" in settings:
             data["mute_downloads"] = bool(settings["mute"])
+        if "intros" in settings:
+            data["intro_outro"] = bool(settings["intros"])
         if "file_name" in settings:
             data["file_name"] = str(settings["file_name"] or "").strip()[:200]
         retime = settings.get("interval") in INTERVALS and not isinstance(settings.get("interval"), bool)

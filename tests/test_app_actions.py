@@ -1509,3 +1509,12 @@ def test_a_thumbnail_that_cannot_start_lets_the_next_one_try(editor):
     started = []
     editor._start = started.append
     assert editor.save_thumbnail("t-1") == {"ok": True} and len(started) == 1
+
+
+def test_intros_and_outros_can_be_switched_off_in_settings(auto, tmp_path):
+    _config(auto, tmp_path)
+    auto._worker.logged_in = lambda: True
+    auto._worker.login_detail = lambda: ""
+    assert auto.get_status()["settings"]["intros"] is True
+    assert auto.save_settings({"intros": False}) == {"ok": True}
+    assert auto.get_status()["settings"]["intros"] is False

@@ -695,7 +695,9 @@ class Worker:
         space.check(folders.root, 2 * sum(Path(f).stat().st_size for f in files) + space.MARGIN)
         dest = folders.edited / f"{self._game_name(files)} (edited).mp4"
         crests = edit.crest_images(folders.root, project["crests"])
-        made = [kind for kind in ("intro", "outro") if project[kind]["on"]]
+        # Intros and outros switched off in Settings are left out, whatever the edit says.
+        offered = getattr(self._cfg, "intro_outro", True)
+        made = [kind for kind in ("intro", "outro") if offered and project[kind]["on"]]
         if not made:
             export.export(project, files, dest, quality, on_progress, on_proc, crests=crests, sound=sound)
             return str(dest)
