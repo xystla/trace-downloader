@@ -3,6 +3,9 @@
 What changed in each version of TraceDown. The app shows a version's list the
 first time it opens after updating, and the same list becomes the release notes.
 
+## 1.7.2
+- Fixed the intro's and outro's music stuttering in the Editor's preview after you went to another fold and came back. The preview now follows the music while it plays.
+
 ## 1.7.1
 - Thumbnails in the Editor: a new Thumbnail fold makes a YouTube-sized picture for the game in one of three designs. Floodlights puts a big title over both crests with VS between them and the match details in bubbles along the bottom. Team colours gives each team half the picture in its own colours. Match panel lays a slanted panel with a "FULL MATCH" headline over a picture or a frame from the game.
 - While the Thumbnail fold is open, the Editor's video shows the thumbnail as it will look, and it changes as you change it: the match details (title, date, kickoff, ground), each team's colours and crest, every line of text with its own font and colour, and the picture behind it, which you can drag into place.
