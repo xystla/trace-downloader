@@ -886,8 +886,8 @@
     if (!ready(s) || !ed.id) return;
     box.querySelector("[data-moment]").textContent = `Use the moment at the playhead (${clock(playhead())})`;
     box.querySelector(".sc-moment-note").textContent = s.background.game_t == null
-      ? "Move the playhead on the timeline to the moment you want."
-      : `Plays from ${clock(s.background.game_t)} at half speed. Move the playhead and use it again for another moment.`;
+      ? "Find the moment on the timeline (this panel folds away while you look), then open it again and use it."
+      : `Plays from ${clock(s.background.game_t)} at half speed. Find another moment on the timeline and use it again to change it.`;
   }
   // Whether the usual background is standing in for one that can't be shown.
   function gone(kind) {
@@ -916,8 +916,8 @@
     if (!s || !ed.id) return;
     frameButton.textContent = `Use the frame at the playhead (${clock(edClock())})`;
     el("scFrameNote").textContent = s.panel.frame_t == null
-      ? "Move the playhead on the timeline to the moment you want."
-      : `Showing the moment at ${clock(s.panel.frame_t)}. Move the playhead and use it again for another.`;
+      ? "Find the moment on the timeline (this panel folds away while you look), then open it again and use it."
+      : `Showing the moment at ${clock(s.panel.frame_t)}. Find another moment on the timeline and use it again to change it.`;
   }
   edOnTime.push(() => {
     if (showing === "thumbnail") frameWords();

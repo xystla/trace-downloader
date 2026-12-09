@@ -3581,7 +3581,7 @@ function edDrawTimeline() {
     b.style.left = at(t);
     b.setAttribute("aria-label", text);
     let dragged = false;
-    b.onclick = () => { if (dragged) dragged = false; else edSeek(own ? own.t : t); };
+    b.onclick = () => { if (dragged) dragged = false; else { edShowGame(); edSeek(own ? own.t : t); } };
     if (own) b.onpointerdown = (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
@@ -3590,6 +3590,7 @@ function edDrawTimeline() {
       let waiting = false, last = from, x = null;
       const to = (ev) => {
         if (!dragged && Math.abs(ev.clientX - from) < 4) return;      // a click with a shaky hand is still a click
+        if (!dragged) edShowGame();
         dragged = true;
         b.classList.add("dragging");
         const box = el("edTimeline").querySelector(".tl-track").getBoundingClientRect();
@@ -3649,6 +3650,7 @@ function edDrawTimeline() {
   track.onpointerdown = (e) => {
     if (e.button !== 0 || e.target.closest(".tl-mark")) return;
     e.preventDefault();      // no text gets selected along the way
+    edShowGame();
     let waiting = false, last = e.clientX, x = e.clientX;
     const to = (ev) => {
       // The line is redrawn when the edit changes: measure the one that is there now.
@@ -3686,6 +3688,11 @@ function edDrawTimeline() {
 
 // Where the pointer has dragged to on the timeline, while it is being dragged; else null.
 let edScrub = null;
+// Using the timeline means looking at the game: an open Thumbnail, Intro or Outro panel
+// folds shut, and with it the scene that covered the video (its toggle tells editor-scenes.js).
+function edShowGame() {
+  document.querySelectorAll(".sc-fold[open]").forEach((fold) => { fold.open = false; });
+}
 function edMoveHead() {
   const now = edScrub != null ? edScrub : edClock();
   const head = el("edTimeline").querySelector(".tl-playhead");
