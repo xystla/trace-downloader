@@ -215,10 +215,17 @@
     return box;
   }
 
+  // Letters that can be read on a colour: dark on a light one (a white team's shield), else white.
+  // The same rule the score bug uses (scorebug._light).
+  function inkOn(color) {
+    const n = parseInt(String(color || "").slice(1), 16) || 0;
+    return ((n >> 16) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? "#1c1226" : "#fff";
+  }
+
   function shield(scene, color, code) {
     const s = svg("svg", {"class": "td-shield", viewBox: "0 0 100 120", preserveAspectRatio: "xMidYMid meet"});
     s.appendChild(svg("path", {d: SHIELD, fill: color, stroke: "#fff", "stroke-width": 5}));
-    const text = svg("text", {x: 50, y: 74, "text-anchor": "middle", fill: "#fff"});
+    const text = svg("text", {x: 50, y: 74, "text-anchor": "middle", fill: inkOn(color)});
     text.style.fontFamily = family("bebas");          // a style, so a page's own `* {font-family}` can't override it
     text.textContent = code;
     s.appendChild(text);

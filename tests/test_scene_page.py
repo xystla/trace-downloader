@@ -87,6 +87,15 @@ def test_a_team_with_no_crest_gets_a_shield_in_its_colour_with_its_code(page, de
     assert page.evaluate("document.querySelectorAll('img.td-crest-pic').length") == 0
 
 
+def test_a_light_teams_shield_has_dark_letters_so_its_code_can_be_read(page):
+    look, facts = settings("floodlights")
+    look["teams"]["home"]["color"] = "#ffffff"
+    look["teams"]["away"]["color"] = "#1e5ac8"
+    show(page, look, facts)
+    inks = page.evaluate("[...document.querySelectorAll('.td-shield text')].map(t => t.getAttribute('fill'))")
+    assert inks == ["#1c1226", "#fff"]
+
+
 @pytest.mark.parametrize("design", DESIGNS)
 def test_crests_and_pictures_that_wont_load_never_show_broken(page, design, tmp_path):
     look, facts = settings(design)
