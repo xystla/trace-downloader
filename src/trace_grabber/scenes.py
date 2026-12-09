@@ -241,8 +241,13 @@ def look(project: dict, kind: str) -> dict:
         thumb = project["thumbnail"]
         settings["background"]["thumb_picture"] = copy.deepcopy(thumb[thumb["design"]]["picture"])
     if kind == "outro" and settings["layout"] == "split":
-        # The halves cover the whole picture: nothing behind them is drawn, played or heard.
-        settings["background"]["kind"] = "plain"
+        # The halves slide in over the game carrying on, as it was, from where the export ends
+        # it, and then cover everything: nothing else is ever behind them.
+        ends = [m["t"] for m in project.get("marks", []) if m["kind"] == "end"]
+        if len(ends) == 1:
+            settings["background"].update(kind="game", game_t=ends[0], ending=True, soft=False, darken=0, sound="off")
+        else:
+            settings["background"]["kind"] = "plain"
     return settings
 
 

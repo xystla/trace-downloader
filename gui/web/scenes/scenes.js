@@ -412,7 +412,9 @@
     const video = scene.assets.video;
     if (!video || !scene.video || video.seeking) return;
     const game = scene.look.background.kind === "game";
-    let want = (game ? scene.videoFrom || 0 : scene.look.background.start) + t * (game ? 0.5 : 1);
+    // A clip from the game plays at half speed; the end of the game behind the Split outro, as it was.
+    const rate = game && !scene.look.background.ending ? 0.5 : 1;
+    let want = (game ? scene.videoFrom || 0 : scene.look.background.start) + t * rate;
     if (video.duration) want %= video.duration;
     let off = Math.abs(video.currentTime - want);
     if (video.duration) off = Math.min(off, video.duration - off);       // just past its end is just after its start
@@ -604,12 +606,12 @@
       layers.forEach(k => root.appendChild(k));
       scene.back = {layers: layers, origin: [50, 50], push: [1, 1], secs: look.length};
     }
-    // The halves are there from the first frame: sliding in, they showed what was behind them
-    // for a moment, which looked like a glitch. What is on them comes in as before.
-    if (lay === "split") ["home", "away"].forEach(side => {
+    // The halves slide in over the end of the game (scenes.look), then cover everything.
+    const halves = lay !== "split" ? [] : ["home", "away"].map(side => {
       const team = teams[side], half = h("div", "td-half td-half-" + side);
       half.style.background = look.gradient ? "linear-gradient(100deg," + team.color + "," + team.color2 + ")" : team.color;
       root.appendChild(half);
+      return half;
     });
     const drift = h("div", "td-drift");
     drift.style.background = pattern(bg.pattern, "rgba(255,255,255,.07)", "rgba(255,255,255,.12)", TEAM_DOTS, SCENE_LINES) || "none";
@@ -664,6 +666,9 @@
       return count;
     };
     scene.draw = t => {
+      halves.forEach((half, i) => {
+        half.style.transform = "translateX(" + (i ? 100 : -100) * (1 - step(t, i * 0.15, 0.6, SLIDE)) + "%)";
+      });
       drift.style.transform = "translateX(" + (bg.motion === "moving" ? -DRIFT * cycle(t, 6) : 0) + "px)";
       if (plate) plate.style.transform = "scaleX(" + step(t, 0.1, 0.6, SLIDE) + ")";
       top.style.opacity = step(t, 0.2, 0.5);

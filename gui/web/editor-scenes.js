@@ -124,8 +124,12 @@
       const thumb = project.thumbnail;
       look.background.thumb_picture = clone(thumb[thumb.design].picture);
       if (usual) look.background = Object.assign(clone(USUAL_BACKGROUND[kind]), { thumb_picture: look.background.thumb_picture });
-      // The Split outro's halves cover the whole picture: nothing behind them is drawn, played or heard (scenes.look).
-      if (kind === "outro" && look.layout === "split") look.background.kind = "plain";
+      // The Split outro's halves slide in over the end of the game, then cover everything (scenes.look).
+      if (kind === "outro" && look.layout === "split") {
+        const ends = project.marks.filter((m) => m.kind === "end");
+        if (ends.length === 1) Object.assign(look.background, { kind: "game", game_t: ends[0].t, ending: true, soft: false, darken: 0, sound: "off" });
+        else look.background.kind = "plain";
+      }
     }
     return look;
   }
@@ -185,7 +189,8 @@
     }
     const s = project[kind], bg = s.background;
     return JSON.stringify(key.concat([t.design, t[t.design].picture.file, t.panel.right, t.panel.frame_t,
-      s.scene || "", bg.kind, bg.file, bg.game_t, s.length]));
+      s.scene || "", bg.kind, bg.file, bg.game_t, s.length, s.layout || "",
+      kind === "outro" && s.layout === "split" ? project.marks.filter((m) => m.kind === "end").map((m) => m.t) : []]));
   }
 
   // Whether a picked photo, video or clip can't be shown (it has gone, none was picked, or the

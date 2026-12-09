@@ -63,13 +63,17 @@ def test_the_look_fills_team_colours_from_the_score_bug():
     assert p["thumbnail"]["teams"]["home"]["color"] is None             # the project itself is left alone
 
 
-def test_the_split_outro_has_nothing_behind_its_halves():
+def test_the_split_outro_slides_in_over_the_end_of_the_game():
     p = edit.clean({"home": {"name": "Aliso", "color": "#2d0a3c"}})
-    p["outro"]["background"]["kind"] = "video"
+    p["marks"] = [{"t": 10.0, "kind": "start"}, {"t": 1300.0, "kind": "end"}]
+    p["outro"]["background"].update(kind="video", soft=True, darken=40)
     assert scenes.look(p, "outro")["background"]["kind"] == "video"
     p["outro"]["layout"] = "split"
-    assert scenes.look(p, "outro")["background"]["kind"] == "plain"
+    bg = scenes.look(p, "outro")["background"]
+    assert (bg["kind"], bg["game_t"], bg["ending"], bg["soft"], bg["darken"], bg["sound"]) == ("game", 1300.0, True, False, 0, "off")
     assert p["outro"]["background"]["kind"] == "video"                  # kept for the other layouts
+    p["marks"] = [{"t": 10.0, "kind": "start"}]                          # no end yet: nothing from the game
+    assert scenes.look(p, "outro")["background"]["kind"] == "plain"
 
 
 def test_the_facts_are_the_teams_and_the_match():

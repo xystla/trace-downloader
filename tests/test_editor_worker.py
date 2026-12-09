@@ -741,10 +741,11 @@ def test_an_intros_preview_is_given_its_background_and_music(made, tmp_path):
     files = made.scene_files(*made.args, project, "outro")
     assert files["video"] == made.game_root / "Full Game" / "2026-09-22_vs-rivals.mp4" and files["video_speed"] == 0.5
     assert files["video_start"] == 100.0 and files["music"] == scenes.bundled("default-outro.m4a")
-    # The Split outro's halves cover the picture: no clip is played behind them, but the music stays.
+    # The Split outro's halves slide in over the game carrying on, as it was, from its end mark.
     project["outro"]["layout"] = "split"
     files = made.scene_files(*made.args, project, "outro")
-    assert files["video"] is None and files["background"] is None and files["music"] == scenes.bundled("default-outro.m4a")
+    assert files["video"] == made.game_root / "Full Game" / "2026-09-22_vs-rivals.mp4"
+    assert (files["video_start"], files["video_speed"]) == (1300.0, 1.0) and files["music"] == scenes.bundled("default-outro.m4a")
 
 
 def test_the_previews_music_is_the_exports_cue_from_the_start_of_the_preview(made):

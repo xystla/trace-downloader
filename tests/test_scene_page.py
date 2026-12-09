@@ -289,7 +289,8 @@ def test_a_cut_outro_ends_on_the_picture(page, layout):
 
 
 @pytest.mark.parametrize("kind, which, t", [("intro", "vs", LENGTH / 2), ("intro", "teams", 0),
-                                           ("outro", "classic", LENGTH / 2), ("outro", "bar", LENGTH / 2)])
+                                           ("outro", "classic", LENGTH / 2), ("outro", "bar", LENGTH / 2),
+                                           ("outro", "split", 0)])
 def test_a_transparent_stage_has_a_see_through_background(page, kind, which, t):
     look, facts = scene_settings(kind, which)
     look["background"]["kind"] = "stadium" if kind == "intro" else "video"
@@ -397,14 +398,13 @@ def test_the_thumbnails_picture_behind_keeps_the_thumbnails_framing(page, kind, 
     assert pictures[0] != pictures[1]
 
 
-def test_the_split_outros_halves_cover_the_picture_from_its_first_frame(page):
-    """Sliding in, the halves showed the background behind them for a moment, which looked like a glitch."""
+
+def test_the_split_outros_halves_slide_in_over_what_is_behind_and_then_cover_it(page):
     look, facts = scene_settings("outro", "split")
-    look["background"].update(kind="plain", color="#00ff00", darken=0)
-    show_scene(page, "outro", look, facts)
-    for t in (0, 0.1, 0.3, 0.6):
-        at(page, t)
-        shot = image(page.screenshot()).convert("RGB")
-        green = sum(n for n, (r, g, b) in shot.getcolors(1 << 20) if g > 200 and r < 80 and b < 80)
-        assert green == 0, t
-        assert shot.getpixel((2, 2)) != shot.getpixel((2, 1077))         # each team's half, top and bottom
+    look["background"].update(kind="game", game_t=1300.0, ending=True)
+    show_scene(page, "outro", look, facts, transparent=True)
+    seen = lambda: image(page.screenshot(omit_background=True)).convert("RGBA")
+    assert seen().getpixel((960, 270))[3] == 0          # the end of the game shows through at first
+    at(page, 0.8)
+    shot = seen()
+    assert all(shot.getpixel(xy)[3] == 255 for xy in ((2, 2), (1917, 2), (2, 1077), (1917, 1077), (960, 540)))

@@ -563,7 +563,8 @@ class Worker:
         if kind == "thumbnail":
             files.update(self._thumbnail_pictures(root, settings))
             return files
-        bg = scenes.look(project, kind)["background"]           # as drawn: the Split outro has none
+        drawn = scenes.look(project, kind)          # as drawn: the Split outro has the end of the game behind it
+        bg = drawn["background"]
         files.update(background=None, video=None, video_start=0.0, video_speed=1.0, music=self._song(settings["music"]))
         if bg["kind"] == "thumb":
             # The thumbnail's picture is the one its chosen design shows.
@@ -574,7 +575,7 @@ class Worker:
             files["background"] = self.media_path(bg["file"])
         elif bg["kind"] in ("stadium", "video", "game"):
             game = self._edit_files(game_id, date, opponent) if bg["kind"] == "game" else []
-            behind = scene_render.background_for(settings, kind, game, self._durations(game), self.media_path)
+            behind = scene_render.background_for(drawn, kind, game, self._durations(game), self.media_path)
             if behind.path is not None:
                 files.update(video=behind.path, video_start=behind.start, video_speed=behind.speed)
         return files

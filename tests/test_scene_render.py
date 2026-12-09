@@ -344,6 +344,17 @@ def test_the_background_for_a_game_clip_comes_from_the_right_half_at_half_speed(
     assert scene_render.background_for(look, "outro", halves, lengths, lambda name: None).path is None
 
 
+def test_the_split_outros_background_is_the_game_carrying_on_from_its_end(tmp_path):
+    halves, lengths = [tmp_path / "1.mp4", tmp_path / "2.mp4"], [100.0, 100.0]
+    look, _ = _clip_settings("outro", "split")
+    look["background"].update(kind="game", game_t=150.0, ending=True, soft=False, darken=0, sound="off")
+    back = scene_render.background_for(look, "outro", halves, lengths, lambda name: None)
+    assert back == scene_render.Background(halves[1], start=50.0, speed=1.0, blur=0.0, darken=0, sound=0.0)
+    look["background"]["game_t"] = 199.8              # the recording stops just after the whistle
+    back = scene_render.background_for(look, "outro", halves, lengths, lambda name: None)
+    assert (back.path, back.start, back.speed) == (halves[1], 99.0, 1.0)
+
+
 def test_the_background_for_each_kind_of_video(tmp_path):
     kept = tmp_path / "abcdef012345.mp4"
     found = lambda name: kept if name == kept.name else None

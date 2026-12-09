@@ -28,6 +28,7 @@ QUALITIES = (92, 85, 75, 60)
 SOFT = 8.64                          # the page's soft focus: blur(8.64px) on the 1920x1080 stage
 SOUND = {"off": 0.0, "low": 0.2, "full": 1.0}
 GAME_SPEED = 0.5                     # a clip from the game plays at half speed
+ENDING_SEEN = 1.0                    # seconds of the game's end the Split outro's halves slide in over
 LOG = logging.getLogger(__name__)
 # Two Chromiums starting at once (a thumbnail saved while an export draws its intro) start one after the other.
 _LAUNCH = threading.Lock()
@@ -180,7 +181,11 @@ def background_for(look: dict, kind: str, files, durations, media_path) -> Backg
     elif bg["kind"] == "video":
         path = media_path(bg["file"]) if bg.get("file") else None
     elif bg["kind"] == "game" and bg.get("game_t") is not None:
-        (path, start), speed = _from_the_game(bg["game_t"], look["length"], files, durations), GAME_SPEED
+        # The end of the game behind the Split outro plays as it was, and is only seen while the
+        # halves slide in: a second of it, played again under them if the recording stops sooner.
+        speed = 1.0 if bg.get("ending") else GAME_SPEED
+        need = ENDING_SEEN if bg.get("ending") else look["length"] * speed
+        path, start = _from_the_game(bg["game_t"], need, files, durations)
     else:
         path = None
     if path is None:
@@ -193,11 +198,10 @@ def background_for(look: dict, kind: str, files, durations, media_path) -> Backg
                       SOUND.get(bg.get("sound"), 0.0))
 
 
-def _from_the_game(t: float, length: float, files, durations):
-    """The game file a clip from recording time `t` plays from, and from where. At half
-    speed the clip shows length * 0.5 s of the game; one that would run past the end of
-    its half starts early enough to fit. (None, 0) when `t` is past the game's end."""
-    need = length * GAME_SPEED
+def _from_the_game(t: float, need: float, files, durations):
+    """The game file a clip of `need` seconds of the game from recording time `t` plays
+    from, and from where. One that would run past the end of its half starts early enough
+    to fit. (None, 0) when `t` is past the game's end."""
     runs = export.pieces([(t, t + need)], list(zip(files, durations)))
     if not runs:
         return None, 0.0
