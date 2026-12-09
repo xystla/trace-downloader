@@ -3,6 +3,24 @@
 What changed in each version of TraceDown. The app shows a version's list the
 first time it opens after updating, and the same list becomes the release notes.
 
+## 1.7.3
+- Thumbnails in the Editor: a new Thumbnail fold makes a YouTube-sized picture for the game in one of three designs. Floodlights puts a big title over both crests with VS between them and the match details in bubbles along the bottom. Team colours gives each team half the picture in its own colours. Match panel lays a slanted panel with a "FULL MATCH" headline over a picture or a frame from the game.
+- While the Thumbnail fold is open, the Editor's video shows the thumbnail as it will look, and it changes as you change it: the match details (title, date, kickoff, ground), each team's colours and crest, every line of text with its own font and colour, and the picture behind it, which you can drag into place.
+- Save thumbnail… keeps the thumbnail as a JPEG in the game's Edited folder, beside the export.
+- Add intro: the exported game can start with a short intro of 4, 6 or 8 seconds. Teams brings both teams in from either side in their colours with their crests, names and a short line of your own, such as "Est. 2015". Match-up is the Floodlights thumbnail brought to life: the title, crests, VS and bubbles arrive in turn, with a choice of eight VS styles.
+- Add outro: the exported game can end with the full-time score and the minute of each goal, taken from your marks. There are three layouts: the score in the middle, a scoreboard bar, and a split with one team on each half. The score can pop in, slide up or count up goal by goal, and the outro fades to black or cuts.
+- Behind an intro or outro: the thumbnail's picture, drawn floodlights, your own photo or video, or a clip from the game chosen on the timeline. The Match-up intro starts on the stadium lights video that comes with TraceDown; the outro starts on a glow in the team colours and can also be the team colours blended or split, or a plain colour. Soft focus works on any of them, the outro's background can be darkened, and a video's own sound can be off, quiet under the music, or full.
+- Each intro and outro has its own music: the two songs that come with TraceDown, your own file, or none. Songs are levelled to the same loudness, can start from any point, and can be lined up to end on the song's own ending. The intro's music can carry on into the game's first seconds, and the outro's can start under the game's last seconds, with the game's own sound dipping under it or staying as it is.
+- While the Intro or Outro fold is open, the Editor's video plays it with its music, and runs on into the game (or in from it) where the music overlaps the game, so you can hear how they meet.
+- The next game you edit starts with your last thumbnail, intro and outro, Add intro and Add outro included. This game's title, kickoff and ground, the opponent's colours and a clip from the game stay with this game.
+- "Export without sound" still leaves out the game's own sound, including in a clip from the game behind an intro or outro. The intro's and outro's music stays.
+- The Intro and Outro folds each have a switch at the top to put them in the export or leave them out, the same switch as Add intro and Add outro under Export. An intro or outro that is switched off is kept for when you turn it back on.
+- Settings has a new "Intros and outros" switch. Turned off, the Editor hides the Intro and Outro folds and no export gets one.
+- Using the timeline while the Thumbnail, Intro or Outro fold is open folds it away and shows the game, so you can find a moment and then open the fold again to use it.
+- A team with a light colour gets dark letters on its plain crest, so its short name can be read.
+- The Split outro's halves slide in over the game carrying on from your "Game ends" mark, instead of over a glowing background for a moment, so the game flows straight into the full-time score. Split has no background of its own; its pattern still shows over the halves.
+- The intro's and outro's music no longer stutters in the Editor's preview after you go to another fold and come back, and the preview no longer jumps back for a moment as its music starts.
+
 ## 1.7.2
 - Fixed the intro's and outro's music stuttering in the Editor's preview after you went to another fold and came back. The preview now follows the music while it plays.
 

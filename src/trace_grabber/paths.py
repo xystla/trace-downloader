@@ -4,7 +4,7 @@ from pathlib import Path
 import platformdirs
 
 APP_NAME = "TraceDown"
-APP_VERSION = "1.7.2"
+APP_VERSION = "1.7.3"
 
 def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
